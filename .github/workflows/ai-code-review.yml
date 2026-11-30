@@ -4,10 +4,12 @@
 #
 # This workflow runs multiple AI code review models in parallel, then merges (when 2+ succeed) and posts one GitHub PR review.
 #
-# In order to initiate this workflow, on any PR request code review from the `cspf-services` bot user. The workflow
-# will run automatically and post the review to the PR. You may additionally rerequest using the "Rerequest Review" button.
-# If the bot approves your PR and you want to rerequest a review, remove the bot from the PR review request list and then add
-# the bot back to the PR review request list.
+# In order to initiate this workflow, request a review from the `ai-reviewers` team or the `cspf-services` bot user.
+# The branch ruleset requests the team. The workflow posts the review as `cspf-services`. Rerequest the team, or
+# rerequest `cspf-services`, to run another review. If the bot has already approved and you want a fresh review,
+# remove the bot from the review request list and add it again, or rerequest the team.
+#
+# A review request for anyone else still starts this workflow. The plan job skips that run before a runner starts.
 #
 # If you wish to see the raw review files from each model (or the merged review file) you can download the artifacts
 # from the workflow run. One artifact will be created for each model, eg `review-$modelSlug` and a final `code-reviews-pr-$prNumber`
@@ -121,6 +123,8 @@ jobs:
   plan:
     name: Plan review
     # This job does not check out the repo or attach the s3-cache extra. The plan action takes models as an input.
+    # Review runs for cspf-services or the ai-reviewers team. Any other request skips before a runner starts.
+    if: github.event.requested_reviewer.login == 'cspf-services' || github.event.requested_team.slug == 'ai-reviewers'
     runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64
     outputs:
       shouldReview: ${{ steps.plan.outputs.shouldReview }}
