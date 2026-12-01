@@ -256,7 +256,7 @@ class View_General extends View {
 
 		<label>
 			<input type="checkbox" name="members_settings[private_rest_content]" value="true" <?php checked( members_is_private_rest_content() ); ?> />
-			<?php esc_html_e( 'Hide site content (posts, pages, comments, users, media, and WooCommerce products) from the REST API for logged-out visitors.', 'members' ); ?>
+			<?php esc_html_e( 'Hide site content (posts, pages, comments, users, media, WooCommerce products, and BuddyPress members and activity) from the REST API for logged-out visitors.', 'members' ); ?>
 		</label>
 		<br />
 		<label>

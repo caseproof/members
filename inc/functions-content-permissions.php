@@ -434,6 +434,10 @@ function members_enable_content_permissions() {
 		add_filter( 'post_password_required', 'members_lock_restricted_post', 10, 2 );
 		add_filter( 'the_password_form', 'members_restricted_post_password_form', 95, 2 );
 
+		// Paths that never ask `post_password_required()`, so the lock can't cover them.
+		add_filter( 'rest_pre_insert_comment', 'members_restrict_rest_comment', 10, 2 );
+		add_filter( 'woocommerce_add_to_cart_validation', 'members_restrict_add_to_cart', 10, 2 );
+
 		// Use WP formatting filters on the post error message. Everywhere the lock applies,
 		// since it can show the message in admin-ajax too.
 		add_filter( 'members_post_error_message', array( $wp_embed, 'run_shortcode' ),   5 );
@@ -447,7 +451,9 @@ function members_enable_content_permissions() {
 	}
 
 	// Only add filters if the content permissions feature is enabled and we're not in the admin.
-	if ( members_content_permissions_enabled() && !is_admin() ) {
+	// admin-ajax counts as admin, but themes and builders use it to render posts and comments
+	// on the front end ("load more" buttons and the like), so it gets them too.
+	if ( members_content_permissions_enabled() && ( ! is_admin() || wp_doing_ajax() ) ) {
 
 		// Filter the content and exerpts.
 		add_filter( 'the_content',      'members_content_permissions_protect', 95 );
@@ -513,7 +519,7 @@ function members_lock_restricted_post( $required, $post = null ) {
 	// post, while `members_protect_latest_posts_block()` already swaps in the Members message.
 	// Only the block's own check is let through: blocks nested in the posts it renders still
 	// ask on their own, and stay locked.
-	if ( members_is_called_from( 'render_block_core_latest_posts' ) ) {
+	if ( members_is_called_from( 'render_block_core_latest_posts' ) && has_filter( 'register_block_type_args', 'members_protect_latest_posts_block' ) ) {
 		return false;
 	}
 
@@ -527,6 +533,46 @@ function members_lock_restricted_post( $required, $post = null ) {
 	}
 
 	return true;
+}
+
+/**
+ * Refuses REST comments on posts the current user can't view. Core's REST comment check only
+ * asks `post_password_required()`, which the lock leaves alone during REST requests.
+ *
+ * @access public
+ * @param  array|WP_Error   $prepared_comment  Comment data.
+ * @param  WP_REST_Request  $request           The request.
+ * @return array|WP_Error
+ */
+function members_restrict_rest_comment( $prepared_comment, $request ) {
+
+	if ( is_wp_error( $prepared_comment ) || empty( $prepared_comment['comment_post_ID'] ) ) {
+		return $prepared_comment;
+	}
+
+	if ( ! members_can_current_user_view_post( (int) $prepared_comment['comment_post_ID'] ) ) {
+		return new WP_Error( 'rest_cannot_create', __( 'Sorry, you are not allowed to comment on this post.', 'members' ), array( 'status' => rest_authorization_required_code() ) );
+	}
+
+	return $prepared_comment;
+}
+
+/**
+ * Refuses adding a restricted WooCommerce product to the cart for users who can't view it,
+ * including through WooCommerce's Store API, where the lock is skipped.
+ *
+ * @access public
+ * @param  bool  $valid       Whether the product can be added.
+ * @param  int   $product_id  Product ID.
+ * @return bool
+ */
+function members_restrict_add_to_cart( $valid, $product_id ) {
+
+	if ( $valid && $product_id && ! members_can_current_user_view_post( (int) $product_id ) ) {
+		return false;
+	}
+
+	return $valid;
 }
 
 /**

@@ -518,7 +518,7 @@ function members_private_rest_api( $result ) {
  */
 function members_get_private_site_rest_namespaces() {
 
-	return (array) apply_filters( 'members_private_site_rest_namespaces', array( 'wp/v2', 'oembed/1.0', 'wp-block-editor/v1', 'wc/store' ) );
+	return (array) apply_filters( 'members_private_site_rest_namespaces', array( 'wp/v2', 'oembed/1.0', 'wp-block-editor/v1', 'wc/store', 'buddypress/v1' ) );
 }
 
 /**
@@ -614,10 +614,18 @@ function members_private_site_block_wc_ajax() {
 	}
 
 	// Sites that keep their shop public with `members_is_private_page` can let these through.
-	if ( apply_filters( 'members_private_site_block_wc_ajax', true ) ) {
-		auth_redirect();
-		exit;
+	if ( ! apply_filters( 'members_private_site_block_wc_ajax', true ) ) {
+		return;
 	}
+
+	// Logged in to the network but not a member of this site: same answer as the front end.
+	// Sending them to the login page would clear their login.
+	if ( is_user_logged_in() ) {
+		members_ms_private_blog_die();
+	}
+
+	auth_redirect();
+	exit;
 }
 
 /**
