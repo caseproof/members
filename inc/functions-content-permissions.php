@@ -425,6 +425,27 @@ function members_save_post_content_permissions( $post_id, $roles, $message ) {
 function members_enable_content_permissions() {
 	global $wp_embed;
 
+	// Lock restricted posts through WordPress's own "protected post" check. Core, themes, and
+	// page builders already ask `post_password_required()` before showing a post's content,
+	// excerpt, comments, comment form, block bindings, or footnotes, so every one of those paths
+	// is covered without Members having to know about it. This applies everywhere, including
+	// admin-ajax requests that render posts, because it only locks posts the user can't view.
+	if ( members_content_permissions_enabled() ) {
+		add_filter( 'post_password_required', 'members_lock_restricted_post', 10, 2 );
+		add_filter( 'the_password_form', 'members_restricted_post_password_form', 95, 2 );
+
+		// Use WP formatting filters on the post error message. Everywhere the lock applies,
+		// since it can show the message in admin-ajax too.
+		add_filter( 'members_post_error_message', array( $wp_embed, 'run_shortcode' ),   5 );
+		add_filter( 'members_post_error_message', array( $wp_embed, 'autoembed'     ),   5 );
+		add_filter( 'members_post_error_message',                   'wptexturize',       10 );
+		add_filter( 'members_post_error_message',                   'convert_smilies',   15 );
+		add_filter( 'members_post_error_message',                   'convert_chars',     20 );
+		add_filter( 'members_post_error_message',                   'wpautop',           25 );
+		add_filter( 'members_post_error_message',                   'do_shortcode',      30 );
+		add_filter( 'members_post_error_message',                   'shortcode_unautop', 35 );
+	}
+
 	// Only add filters if the content permissions feature is enabled and we're not in the admin.
 	if ( members_content_permissions_enabled() && !is_admin() ) {
 
@@ -447,16 +468,133 @@ function members_enable_content_permissions() {
 		// Bricks Builder renders its pages without `the_content`.
 		add_filter( 'bricks/render_with_bricks', 'members_bricks_render_with_bricks', 10, 2 );
 
-		// Use WP formatting filters on the post error message.
-		add_filter( 'members_post_error_message', array( $wp_embed, 'run_shortcode' ),   5 );
-		add_filter( 'members_post_error_message', array( $wp_embed, 'autoembed'     ),   5 );
-		add_filter( 'members_post_error_message',                   'wptexturize',       10 );
-		add_filter( 'members_post_error_message',                   'convert_smilies',   15 );
-		add_filter( 'members_post_error_message',                   'convert_chars',     20 );
-		add_filter( 'members_post_error_message',                   'wpautop',           25 );
-		add_filter( 'members_post_error_message',                   'do_shortcode',      30 );
-		add_filter( 'members_post_error_message',                   'shortcode_unautop', 35 );
 	}
+}
+
+/**
+ * Reports a post the current user can't view as protected, the same way core reports a post
+ * whose password hasn't been entered. Posts that really need a password keep core's answer.
+ *
+ * Skipped for REST requests, which have their own handling (see
+ * `members_filter_protected_posts_for_rest()`), and while Members renders something itself
+ * and swaps in its own message (see `members_suspend_post_lock()`).
+ *
+ * Set the `members_lock_restricted_posts` filter to false to turn this off.
+ *
+ * @access public
+ * @param  bool              $required  Whether core requires a password.
+ * @param  int|WP_Post|null  $post      The post.
+ * @return bool
+ */
+function members_lock_restricted_post( $required, $post = null ) {
+
+	if ( $required || members_is_post_lock_suspended() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+		return $required;
+	}
+
+	$post = get_post( $post );
+
+	if ( ! $post instanceof \WP_Post ) {
+		return $required;
+	}
+
+	// A restricted post looks different depending on who is looking, so the page must not be
+	// cached for everyone, whether this visitor sees the post or the message. Feeds show
+	// everyone the same thing.
+	if ( ! is_admin() && ! is_feed() && members_post_or_ancestor_has_role_meta( $post->ID ) ) {
+		members_do_not_cache_page( 'content_permissions' );
+	}
+
+	if ( members_can_current_user_view_post( $post->ID ) || ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
+		return $required;
+	}
+
+	// `get_the_excerpt()` returns core's fixed "no excerpt" text for a protected post without
+	// running its filter, which would drop the Members message. Leave the excerpt to the Members
+	// `get_the_excerpt` filter, but only where that filter will catch it: it's hooked (not in
+	// wp-admin or admin-ajax) and it checks the current post, so the excerpt must be for that
+	// post. Anywhere else, keep the post locked and let core's text show.
+	if ( members_is_called_from( 'get_the_excerpt' ) && has_filter( 'get_the_excerpt', 'members_content_permissions_protect' ) && get_the_ID() === $post->ID ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Shows the Members error message instead of a password form for posts the current user
+ * can't view, whether or not the post also has a password. Users who can view a post that
+ * has a password still get core's password form.
+ *
+ * @access public
+ * @param  string            $output  Password form HTML.
+ * @param  int|WP_Post|null  $post    The post.
+ * @return string
+ */
+function members_restricted_post_password_form( $output, $post = null ) {
+
+	$post = get_post( $post );
+
+	if ( $post instanceof \WP_Post && ! members_can_current_user_view_post( $post->ID ) ) {
+
+		// Comment feeds show this form for a protected post's comments; a private feed keeps
+		// its own message there, as it does for every other feed item.
+		if ( is_feed() && members_is_private_feed() ) {
+			return members_get_private_feed_message();
+		}
+
+		return members_get_post_error_message( $post->ID );
+	}
+
+	return $output;
+}
+
+/**
+ * Whether the given function is the one that called `post_password_required()`.
+ *
+ * @access public
+ * @param  string  $function  Function name.
+ * @return bool
+ */
+function members_is_called_from( $function ) {
+
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
+	$frames = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 10 );
+
+	foreach ( $frames as $i => $frame ) {
+
+		if ( 'post_password_required' === $frame['function'] && empty( $frame['class'] ) ) {
+			return isset( $frames[ $i + 1 ] ) && $function === $frames[ $i + 1 ]['function'] && empty( $frames[ $i + 1 ]['class'] );
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Whether the post lock is paused, see `members_suspend_post_lock()`.
+ *
+ * @access public
+ * @return bool
+ */
+function members_is_post_lock_suspended() {
+
+	return ! empty( $GLOBALS['members_post_lock_suspended'] );
+}
+
+/**
+ * Pauses or resumes the post lock. Used while rendering something that Members protects with
+ * its own message, where core would print its generic password text instead. Calls nest.
+ *
+ * @access public
+ * @param  bool  $suspend  True to pause, false to resume.
+ * @return void
+ */
+function members_suspend_post_lock( $suspend = true ) {
+
+	$count = isset( $GLOBALS['members_post_lock_suspended'] ) ? (int) $GLOBALS['members_post_lock_suspended'] : 0;
+
+	$GLOBALS['members_post_lock_suspended'] = max( 0, $count + ( $suspend ? 1 : -1 ) );
 }
 
 /**
@@ -660,8 +798,16 @@ function members_protect_latest_posts_block( $args, $name ) {
 		                && isset( $attributes['displayPostContentRadio'] )
 		                && 'full_post' === $attributes['displayPostContentRadio'];
 
+		// Core prints its generic "password protected" text for locked posts here, so let the
+		// post through to the Members message below and the `get_the_excerpt` filter instead.
+		members_suspend_post_lock();
+
 		if ( ! $full_content ) {
-			return call_user_func( $render_callback, $attributes, $content, $block );
+			try {
+				return call_user_func( $render_callback, $attributes, $content, $block );
+			} finally {
+				members_suspend_post_lock( false );
+			}
 		}
 
 		// Posts that already got the error message, so it shows once per post, not once per block.
@@ -699,6 +845,7 @@ function members_protect_latest_posts_block( $args, $name ) {
 			return call_user_func( $render_callback, $attributes, $content, $block );
 		} finally {
 			remove_filter( 'pre_render_block', $protect, 10 );
+			members_suspend_post_lock( false );
 		}
 	};
 

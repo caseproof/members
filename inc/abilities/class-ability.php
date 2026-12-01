@@ -178,7 +178,7 @@ final class Ability {
 	 * @return string
 	 */
 	public static function settings_cap() {
-		return apply_filters( 'members_settings_capability', 'manage_options' );
+		return members_get_settings_capability();
 	}
 
 	/**

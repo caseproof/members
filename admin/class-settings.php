@@ -157,7 +157,7 @@ final class Settings_Page {
 			) );
 		}
 		// Same capability as the Add-Ons screen itself.
-		if ( ! current_user_can( apply_filters( 'members_settings_capability', 'manage_options' ) ) ) {
+		if ( ! members_current_user_can_manage_settings() ) {
 			wp_send_json_error( array(
 				'msg' => esc_html__( 'You are not allowed to make these changes.', 'members' )
 			) );
@@ -259,15 +259,15 @@ final class Settings_Page {
 
 		// Create the settings pages.
 		$this->admin_pages = array( 'toplevel_page_members', 'members_page_roles' );
-		$this->settings_page = add_submenu_page( 'members', esc_html_x( 'Settings', 'admin screen', 'members' ), esc_html_x( 'Settings', 'admin screen', 'members' ), apply_filters( 'members_settings_capability', 'manage_options' ), 'members-settings', array( $this, 'settings_page' ) );
+		$this->settings_page = add_submenu_page( 'members', esc_html_x( 'Settings', 'admin screen', 'members' ), esc_html_x( 'Settings', 'admin screen', 'members' ), members_get_settings_capability(), 'members-settings', array( $this, 'settings_page' ) );
 		$this->admin_pages[] = $this->settings_page;
-		$this->addons_page = add_submenu_page( 'members', esc_html_x( 'Add-Ons', 'admin screen', 'members' ), _x( '<span style="color: #8CBD5A;">Add-Ons</span>', 'admin screen', 'members' ), apply_filters( 'members_settings_capability', 'manage_options' ), 'members-settings&view=add-ons', array( $this, 'settings_page' ) );
+		$this->addons_page = add_submenu_page( 'members', esc_html_x( 'Add-Ons', 'admin screen', 'members' ), _x( '<span style="color: #8CBD5A;">Add-Ons</span>', 'admin screen', 'members' ), members_get_settings_capability(), 'members-settings&view=add-ons', array( $this, 'settings_page' ) );
 		$this->admin_pages[] = $this->addons_page;
 		if ( ! members_is_memberpress_active() ) { // MemberPress not active
-			$this->payments_page = add_submenu_page( 'members', esc_html_x( 'Payments', 'admin screen', 'members' ), esc_html_x( 'Payments', 'admin screen', 'members' ), apply_filters( 'members_settings_capability', 'manage_options' ), 'members-payments', array( $this, 'payments_page' ) );
+			$this->payments_page = add_submenu_page( 'members', esc_html_x( 'Payments', 'admin screen', 'members' ), esc_html_x( 'Payments', 'admin screen', 'members' ), members_get_settings_capability(), 'members-payments', array( $this, 'payments_page' ) );
 			$this->admin_pages[] = $this->payments_page;
 		}
-		$this->about_page = add_submenu_page( 'members', esc_html_x( 'About Us', 'admin screen', 'members' ), esc_html_x( 'About Us', 'admin screen', 'members' ), apply_filters( 'members_settings_capability', 'manage_options' ), 'members-about', array( $this, 'about_page' ) );
+		$this->about_page = add_submenu_page( 'members', esc_html_x( 'About Us', 'admin screen', 'members' ), esc_html_x( 'About Us', 'admin screen', 'members' ), members_get_settings_capability(), 'members-about', array( $this, 'about_page' ) );
 		$this->admin_pages[] = $this->about_page;
 
 		if ( $this->settings_page ) {

@@ -21,6 +21,33 @@ add_action( 'members_register_caps', 'members_register_default_caps', 5  );
 add_filter( 'members_get_capabilities', 'members_remove_old_levels'  );
 add_filter( 'members_get_capabilities', 'members_remove_hidden_caps' );
 
+# Saving the settings screen goes through options.php, which has its own capability check.
+add_filter( 'option_page_capability_members_settings', 'members_get_settings_capability' );
+
+/**
+ * Returns the capability that controls the Members settings: the settings screen, add-ons,
+ * the settings part of role import and export, and the settings AI abilities. Every place that
+ * reads or changes settings must check this, and only this, so they can never disagree.
+ *
+ * @access public
+ * @return string
+ */
+function members_get_settings_capability() {
+
+	return (string) apply_filters( 'members_settings_capability', 'manage_options' );
+}
+
+/**
+ * Whether the current user can view and change the Members settings.
+ *
+ * @access public
+ * @return bool
+ */
+function members_current_user_can_manage_settings() {
+
+	return current_user_can( members_get_settings_capability() );
+}
+
 /**
  * Fires the action hook for registering capabilities.
  *

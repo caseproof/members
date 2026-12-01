@@ -158,6 +158,8 @@ function members_get_default_settings() {
 
         // @since 3.2.11
         'hide_posts_rest_api'  => true,
+
+		'private_rest_content' => true,
 	);
 }
 
@@ -182,6 +184,7 @@ function members_validate_settings( $settings ) {
 	$settings['content_permissions']  = ! empty( $settings['content_permissions'] )  ? true : false;
 	$settings['private_blog']         = ! empty( $settings['private_blog'] )         ? true : false;
 	$settings['private_rest_api']     = ! empty( $settings['private_rest_api'] )     ? true : false;
+	$settings['private_rest_content'] = ! empty( $settings['private_rest_content'] ) ? true : false;
 	$settings['hide_posts_rest_api']  = ! empty( $settings['hide_posts_rest_api'] )  ? true : false;
 	$settings['private_feed']         = ! empty( $settings['private_feed'] )         ? true : false;
 

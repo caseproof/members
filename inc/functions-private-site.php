@@ -38,6 +38,23 @@ add_filter( 'members_feed_error_message',                              'shortcod
 # Authenticate when accessing the REST API.
 add_filter( 'rest_authentication_errors', 'members_private_rest_api', 95 );
 
+# A private site keeps its content out of WordPress's own REST routes, even when the rest of
+# the REST API is left open.
+add_filter( 'rest_request_before_callbacks', 'members_private_site_rest_content', 95, 3 );
+
+# Also before dispatch, so plugins that answer early (such as REST response caches) are covered.
+add_filter( 'rest_pre_dispatch', 'members_private_site_rest_pre_dispatch', 95, 3 );
+
+# WooCommerce answers `?wc-ajax=` requests on `template_redirect` too, at the same priority as
+# the Private Site redirect, so check those first whatever order the plugins load in.
+add_action( 'template_redirect', 'members_private_site_block_wc_ajax', -1 );
+
+# Visitors who can't see a private site can't comment on it either.
+add_action( 'pre_comment_on_post', 'members_private_site_block_comment' );
+
+# Nor add WooCommerce products to a cart, which would show product names on exempt pages.
+add_filter( 'woocommerce_add_to_cart_validation', 'members_private_site_block_add_to_cart', 1 );
+
 /**
  * Conditional tag to see if we have a private blog.
  *
@@ -72,6 +89,18 @@ function members_is_private_feed() {
 function members_is_private_rest_api() {
 
 	return apply_filters( 'members_is_private_rest_api', members_get_setting( 'private_rest_api' ) );
+}
+
+/**
+ * Whether a private site hides its content from WordPress's own REST routes for logged-out
+ * visitors. On by default; only applies while Private Site is on.
+ *
+ * @access public
+ * @return bool
+ */
+function members_is_private_rest_content() {
+
+	return (bool) apply_filters( 'members_is_private_rest_content', members_get_setting( 'private_rest_content' ) );
 }
 
 /**
@@ -119,7 +148,7 @@ function members_is_private_page() {
 	// BuddyPress swaps the loop for its own registration or activation screen, so no other page
 	// can render in their place. The routes WordPress answers without the loop never reach that
 	// screen though, so a request such as `/register/?sitemap=index` must not be exempt.
-	if ( function_exists( 'bp_is_current_component' ) && ( bp_is_current_component( 'register' ) || bp_is_current_component( 'activate' ) ) && ! members_is_loop_free_request() )
+	if ( function_exists( 'bp_is_current_component' ) && ( bp_is_current_component( 'register' ) || bp_is_current_component( 'activate' ) ) && ! members_is_loop_free_request() && members_request_targets_only() )
 		$is_private = false;
 
 	// WooCommerce support. The My Account page holds the login, registration, and lost password
@@ -130,11 +159,88 @@ function members_is_private_page() {
 	if ( class_exists( 'WooCommerce' ) ) {
 		$page_id = get_option( 'woocommerce_myaccount_page_id' );
 
-		if ( $page_id && is_page( $page_id ) && members_main_query_renders_only( $page_id ) )
+		// WooCommerce's own request handlers (cart fragments, AJAX add to cart) answer on any
+		// page, and their output is not the My Account page.
+		$wc_request = isset( $_GET['wc-ajax'] ) || isset( $_REQUEST['add-to-cart'] );
+
+		if ( $page_id && ! $wc_request && is_page( $page_id ) && members_request_targets_only( $page_id ) && members_main_query_renders_only( $page_id ) )
 			$is_private = false;
 	}
 
 	return apply_filters( 'members_is_private_page', $is_private );
+}
+
+/**
+ * Returns the query vars WordPress uses to decide what a request shows: core's public query
+ * vars, sitemaps, the REST route, and the query var of every post type and taxonomy.
+ *
+ * @access public
+ * @return string[]
+ */
+function members_get_routing_query_vars() {
+
+	$class_vars = get_class_vars( 'WP' );
+	$vars       = isset( $class_vars['public_query_vars'] ) ? (array) $class_vars['public_query_vars'] : array();
+	$vars       = array_merge( $vars, array( 'sitemap', 'sitemap-subtype', 'sitemap-stylesheet', 'rest_route' ) );
+
+	foreach ( array_merge( get_post_types( array(), 'objects' ), get_taxonomies( array(), 'objects' ) ) as $object ) {
+		if ( ! empty( $object->query_var ) && is_string( $object->query_var ) ) {
+			$vars[] = $object->query_var;
+		}
+	}
+
+	// Vars that only page through or sort what the URL already points at.
+	$vars = array_diff( $vars, array( 'page', 'paged', 'cpage', 'more', 'order', 'orderby' ) );
+
+	return array_values( array_unique( (array) apply_filters( 'members_private_site_routing_query_vars', $vars ) ) );
+}
+
+/**
+ * Whether the request URL alone decides what is shown, so the path can be trusted.
+ *
+ * Private Site lets a few pages through, such as the login page, by looking at the URL. Query
+ * vars sent with the request, in the query string or a POST body, override the ones the URL's
+ * rewrite rule produces, so `/login/?p=123` would keep the exempt path while WordPress serves
+ * post 123, a feed, or a sitemap. Rather than trying to spot each of those after the fact, an
+ * exempt request must not carry any query var that picks content. Login and registration
+ * screens never need one: their own parameters (`action`, `redirect_to`, `key`, `login`, and
+ * so on) are not WordPress routing vars.
+ *
+ * On sites without pretty permalinks the page itself is addressed by ID, so a lone `page_id`
+ * or `p` equal to the exempt page is allowed.
+ *
+ * @access public
+ * @param  int  $post_id  The exempt page, when it is a real page.
+ * @return bool
+ */
+function members_request_targets_only( $post_id = 0 ) {
+
+	$found = array();
+
+	foreach ( members_get_routing_query_vars() as $var ) {
+
+		if ( isset( $_POST[ $var ] ) ) {
+			$found[ $var ] = wp_unslash( $_POST[ $var ] );
+		} elseif ( isset( $_GET[ $var ] ) ) {
+			$found[ $var ] = wp_unslash( $_GET[ $var ] );
+		}
+	}
+
+	if ( empty( $found ) ) {
+		return true;
+	}
+
+	if ( $post_id && 1 === count( $found ) ) {
+
+		$var   = key( $found );
+		$value = current( $found );
+
+		if ( in_array( $var, array( 'page_id', 'p' ), true ) && is_scalar( $value ) && (string) (int) $post_id === (string) $value ) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 /**
@@ -258,6 +364,11 @@ function members_is_login_page_request() {
 
 	// The path is not one of the login paths, so nothing is exempt.
 	if ( '' === $matched_url ) {
+		return false;
+	}
+
+	// Query vars that pick content would let the login path serve something else.
+	if ( ! members_request_targets_only( url_to_postid( $matched_url ) ) ) {
 		return false;
 	}
 
@@ -393,6 +504,203 @@ function members_private_rest_api( $result ) {
 	}
 
 	return $result;
+}
+
+/**
+ * Returns the REST namespaces that serve a private site's content. Logged-out visitors are
+ * kept out of these while Private Site and its "Hide site content" REST option are on,
+ * whether or not the whole REST API requires a login. Other plugins' namespaces are left alone, since
+ * they include things like payment webhooks and login forms with their own authentication.
+ *
+ * @access public
+ * @return string[]
+ */
+function members_get_private_site_rest_namespaces() {
+
+	return (array) apply_filters( 'members_private_site_rest_namespaces', array( 'wp/v2', 'oembed/1.0', 'wp-block-editor/v1', 'wc/store' ) );
+}
+
+/**
+ * Refuses logged-out REST requests for content on a private site. Runs for every request,
+ * including each request inside a batch, and whichever way the route was reached
+ * (`/wp-json/...` or `?rest_route=`).
+ *
+ * @access public
+ * @param  mixed            $response  Response so far.
+ * @param  array            $handler   Matched route handler.
+ * @param  WP_REST_Request  $request   The request.
+ * @return mixed
+ */
+function members_private_site_rest_content( $response, $handler, $request ) {
+
+	if ( is_wp_error( $response ) || ! members_is_private_blog() || ! members_is_private_rest_content() || ! $request instanceof \WP_REST_Request ) {
+		return $response;
+	}
+
+	if ( members_user_can_see_private_site( get_current_user_id() ) ) {
+		return $response;
+	}
+
+	// Only requests that came in over HTTP. Code on the site calling `rest_do_request()` itself
+	// (themes, cron, WP-CLI) is already past Private Site.
+	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
+		return $response;
+	}
+
+	// Core treats a logged-in visitor whose request has no REST nonce as logged out. They can
+	// see the site anyway, so don't lock them out of reading it from the site's own scripts.
+	// The nonce is what stops other sites from reading through a member's browser, so this
+	// only applies to same-origin requests and never to JSONP.
+	$cookie_user = wp_validate_auth_cookie( '', 'logged_in' );
+
+	if ( $cookie_user && members_user_can_see_private_site( $cookie_user ) && ! isset( $_GET['_jsonp'] ) && members_is_same_origin_request() ) {
+		return $response;
+	}
+
+	// Core matches routes case-insensitively, so `/WP/v2/posts` reaches the same endpoint.
+	$route = strtolower( trim( $request->get_route(), '/' ) );
+
+	foreach ( members_get_private_site_rest_namespaces() as $namespace ) {
+
+		$namespace = strtolower( trim( (string) $namespace, '/' ) );
+
+		if ( '' !== $namespace && ( $route === $namespace || str_starts_with( $route, $namespace . '/' ) ) ) {
+
+			return new WP_Error(
+				'rest_not_logged_in',
+				esc_html( apply_filters( 'members_rest_api_error_message', __( 'You are not currently logged in.', 'members' ) ) ),
+				array( 'status' => 401 )
+			);
+		}
+	}
+
+	return $response;
+}
+
+/**
+ * Runs the private site REST check before dispatch. See `members_private_site_rest_content()`.
+ *
+ * @access public
+ * @param  mixed            $result   Response so far (null to let the request through).
+ * @param  WP_REST_Server   $server   REST server.
+ * @param  WP_REST_Request  $request  The request.
+ * @return mixed
+ */
+function members_private_site_rest_pre_dispatch( $result, $server, $request ) {
+
+	if ( null !== $result ) {
+		return $result;
+	}
+
+	$error = members_private_site_rest_content( null, array(), $request );
+
+	return is_wp_error( $error ) ? $error : $result;
+}
+
+/**
+ * Sends visitors who can't see a private site to the login page when they make a WooCommerce
+ * `?wc-ajax=` request, on any page, including exempt ones such as the login page.
+ *
+ * @access public
+ * @return void
+ */
+function members_private_site_block_wc_ajax() {
+
+	if ( isset( $_GET['wc-ajax'] ) && members_is_private_blog() && ! members_user_can_see_private_site( get_current_user_id() ) ) {
+		auth_redirect();
+		exit;
+	}
+}
+
+/**
+ * Stops logged-out visitors from commenting on a private site, since they can't see it.
+ *
+ * @access public
+ * @return void
+ */
+function members_private_site_block_comment( $post_id = 0 ) {
+
+	if ( ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
+		return;
+	}
+
+	// Sites that keep some posts public with `members_is_private_page` can let guests comment.
+	if ( apply_filters( 'members_private_site_block_comment', true, (int) $post_id ) ) {
+		wp_die( esc_html__( 'You must be logged in to comment.', 'members' ), 403 );
+	}
+}
+
+/**
+ * Refuses WooCommerce add-to-cart for visitors who can't see a private site.
+ *
+ * @access public
+ * @param  bool  $valid  Whether the product can be added.
+ * @return bool
+ */
+function members_private_site_block_add_to_cart( $valid ) {
+
+	if ( members_is_private_blog() && ! members_user_can_see_private_site( get_current_user_id() ) ) {
+		return false;
+	}
+
+	return $valid;
+}
+
+/**
+ * Whether a user can see the private site: logged in and, on multisite, a member of this site
+ * or a super admin. Matches the check `members_please_log_in()` makes on the front end.
+ *
+ * @access public
+ * @param  int  $user_id  User ID.
+ * @return bool
+ */
+function members_user_can_see_private_site( $user_id ) {
+
+	$user_id = (int) $user_id;
+
+	if ( ! $user_id ) {
+		return false;
+	}
+
+	return ! is_multisite() || is_user_member_of_blog( $user_id ) || is_super_admin( $user_id );
+}
+
+/**
+ * Whether the request has no `Origin` header, or one that belongs to the site itself. Browsers
+ * send `Origin` on cross-origin requests, so this tells the site's own scripts apart from
+ * other sites reading through a visitor's browser.
+ *
+ * @access public
+ * @return bool
+ */
+function members_is_same_origin_request() {
+
+	$origin = get_http_origin();
+
+	if ( ! $origin ) {
+		return true;
+	}
+
+	// Core's own list of the site's origins, which sites with extra hostnames (or a proxy in
+	// front) can extend through `allowed_http_origins`. It leaves out ports, so also compare
+	// against the site's own address exactly.
+	if ( '' !== is_allowed_http_origin( $origin ) ) {
+		return true;
+	}
+
+	$to_origin = function( $url ) {
+		$parts = wp_parse_url( (string) $url );
+
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+			return '';
+		}
+
+		return strtolower( $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) );
+	};
+
+	$origin = $to_origin( $origin );
+
+	return '' !== $origin && in_array( $origin, array( $to_origin( home_url() ), $to_origin( site_url() ) ), true );
 }
 
 /**

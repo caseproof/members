@@ -255,9 +255,17 @@ class View_General extends View {
 	public function field_private_rest_api() { ?>
 
 		<label>
+			<input type="checkbox" name="members_settings[private_rest_content]" value="true" <?php checked( members_is_private_rest_content() ); ?> />
+			<?php esc_html_e( 'Hide site content (posts, pages, comments, users, media, and WooCommerce products) from the REST API for logged-out visitors.', 'members' ); ?>
+		</label>
+		<br />
+		<label>
 			<input type="checkbox" name="members_settings[private_rest_api]" value="true" <?php checked( members_is_private_rest_api() ); ?> />
 			<?php esc_html_e( 'Require authentication for access to the REST API.', 'members' ); ?>
 		</label>
+		<p class="description">
+			<?php esc_html_e( 'The first option only applies while Private Site is on, and leaves other plugins\' REST API features (such as payment webhooks and forms) working. The second blocks the entire REST API for logged-out visitors.', 'members' ); ?>
+		</p>
 	<?php }
 
 	/**
