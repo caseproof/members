@@ -42,8 +42,9 @@ add_filter( 'rest_authentication_errors', 'members_private_rest_api', 95 );
 # the REST API is left open.
 add_filter( 'rest_request_before_callbacks', 'members_private_site_rest_content', 95, 3 );
 
-# Also before dispatch, so plugins that answer early (such as REST response caches) are covered.
-add_filter( 'rest_pre_dispatch', 'members_private_site_rest_pre_dispatch', 95, 3 );
+# Also first thing on `rest_pre_dispatch`, before any plugin (such as a REST response cache)
+# answers the request from there.
+add_filter( 'rest_pre_dispatch', 'members_private_site_rest_pre_dispatch', PHP_INT_MIN, 3 );
 
 # WooCommerce answers `?wc-ajax=` requests on `template_redirect` too, at the same priority as
 # the Private Site redirect, so check those first whatever order the plugins load in.
@@ -588,13 +589,15 @@ function members_private_site_rest_content( $response, $handler, $request ) {
  */
 function members_private_site_rest_pre_dispatch( $result, $server, $request ) {
 
-	if ( null !== $result ) {
+	// CORS preflights carry no login and core answers them with the route's schema only.
+	if ( null !== $result || ! $request instanceof \WP_REST_Request || 'OPTIONS' === $request->get_method() ) {
 		return $result;
 	}
 
 	$error = members_private_site_rest_content( null, array(), $request );
 
-	return is_wp_error( $error ) ? $error : $result;
+	// A response, not a WP_Error: batch requests pass this result on without converting it.
+	return is_wp_error( $error ) ? rest_convert_error_to_response( $error ) : $result;
 }
 
 /**
@@ -606,7 +609,12 @@ function members_private_site_rest_pre_dispatch( $result, $server, $request ) {
  */
 function members_private_site_block_wc_ajax() {
 
-	if ( isset( $_GET['wc-ajax'] ) && members_is_private_blog() && ! members_user_can_see_private_site( get_current_user_id() ) ) {
+	if ( ! isset( $_GET['wc-ajax'] ) || ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
+		return;
+	}
+
+	// Sites that keep their shop public with `members_is_private_page` can let these through.
+	if ( apply_filters( 'members_private_site_block_wc_ajax', true ) ) {
 		auth_redirect();
 		exit;
 	}
@@ -639,7 +647,8 @@ function members_private_site_block_comment( $post_id = 0 ) {
  */
 function members_private_site_block_add_to_cart( $valid ) {
 
-	if ( members_is_private_blog() && ! members_user_can_see_private_site( get_current_user_id() ) ) {
+	// Sites that keep their shop public with `members_is_private_page` can allow it.
+	if ( members_is_private_blog() && ! members_user_can_see_private_site( get_current_user_id() ) && apply_filters( 'members_private_site_block_add_to_cart', true ) ) {
 		return false;
 	}
 

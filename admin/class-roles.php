@@ -637,7 +637,11 @@ final class Roles {
 		</p>
 
 		<ul>
+			<?php if ( members_current_user_can_manage_settings() ) : ?>
 			<li><?php _e( '<strong>Export All</strong> downloads a JSON file containing all roles, capabilities, and plugin settings.', 'members' ); ?></li>
+			<?php else : ?>
+			<li><?php _e( '<strong>Export All</strong> downloads a JSON file containing all roles and capabilities.', 'members' ); ?></li>
+			<?php endif; ?>
 			<li><?php _e( '<strong>Export (Bulk Action)</strong> lets you select specific roles to export using the checkboxes.', 'members' ); ?></li>
 			<li><?php _e( '<strong>Import</strong> uploads a previously exported JSON file. You can preview all roles and choose to import, skip, overwrite, or rename each one before confirming.', 'members' ); ?></li>
 		</ul>

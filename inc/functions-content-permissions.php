@@ -476,8 +476,8 @@ function members_enable_content_permissions() {
  * whose password hasn't been entered. Posts that really need a password keep core's answer.
  *
  * Skipped for REST requests, which have their own handling (see
- * `members_filter_protected_posts_for_rest()`), and while Members renders something itself
- * and swaps in its own message (see `members_suspend_post_lock()`).
+ * `members_filter_protected_posts_for_rest()`), and for the core Latest Posts block's own
+ * check, where Members swaps in its message itself (see `members_protect_latest_posts_block()`).
  *
  * Set the `members_lock_restricted_posts` filter to false to turn this off.
  *
@@ -488,7 +488,7 @@ function members_enable_content_permissions() {
  */
 function members_lock_restricted_post( $required, $post = null ) {
 
-	if ( $required || members_is_post_lock_suspended() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+	if ( $required || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 		return $required;
 	}
 
@@ -507,6 +507,14 @@ function members_lock_restricted_post( $required, $post = null ) {
 
 	if ( members_can_current_user_view_post( $post->ID ) || ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
 		return $required;
+	}
+
+	// The Latest Posts block prints core's generic "password protected" text for a protected
+	// post, while `members_protect_latest_posts_block()` already swaps in the Members message.
+	// Only the block's own check is let through: blocks nested in the posts it renders still
+	// ask on their own, and stay locked.
+	if ( members_is_called_from( 'render_block_core_latest_posts' ) ) {
+		return false;
 	}
 
 	// `get_the_excerpt()` returns core's fixed "no excerpt" text for a protected post without
@@ -569,32 +577,6 @@ function members_is_called_from( $function ) {
 	}
 
 	return false;
-}
-
-/**
- * Whether the post lock is paused, see `members_suspend_post_lock()`.
- *
- * @access public
- * @return bool
- */
-function members_is_post_lock_suspended() {
-
-	return ! empty( $GLOBALS['members_post_lock_suspended'] );
-}
-
-/**
- * Pauses or resumes the post lock. Used while rendering something that Members protects with
- * its own message, where core would print its generic password text instead. Calls nest.
- *
- * @access public
- * @param  bool  $suspend  True to pause, false to resume.
- * @return void
- */
-function members_suspend_post_lock( $suspend = true ) {
-
-	$count = isset( $GLOBALS['members_post_lock_suspended'] ) ? (int) $GLOBALS['members_post_lock_suspended'] : 0;
-
-	$GLOBALS['members_post_lock_suspended'] = max( 0, $count + ( $suspend ? 1 : -1 ) );
 }
 
 /**
@@ -798,16 +780,8 @@ function members_protect_latest_posts_block( $args, $name ) {
 		                && isset( $attributes['displayPostContentRadio'] )
 		                && 'full_post' === $attributes['displayPostContentRadio'];
 
-		// Core prints its generic "password protected" text for locked posts here, so let the
-		// post through to the Members message below and the `get_the_excerpt` filter instead.
-		members_suspend_post_lock();
-
 		if ( ! $full_content ) {
-			try {
-				return call_user_func( $render_callback, $attributes, $content, $block );
-			} finally {
-				members_suspend_post_lock( false );
-			}
+			return call_user_func( $render_callback, $attributes, $content, $block );
 		}
 
 		// Posts that already got the error message, so it shows once per post, not once per block.
@@ -845,7 +819,6 @@ function members_protect_latest_posts_block( $args, $name ) {
 			return call_user_func( $render_callback, $attributes, $content, $block );
 		} finally {
 			remove_filter( 'pre_render_block', $protect, 10 );
-			members_suspend_post_lock( false );
 		}
 	};
 
