@@ -266,7 +266,7 @@ So, we just built something we actually enjoyed using.
 * Changed: On private sites, logged-out visitors can no longer comment or add products to the cart. Sites that keep some pages public can allow it with the `members_private_site_block_comment`, `members_private_site_block_add_to_cart`, and `members_private_site_block_wc_ajax` filters (return false); shops using WooCommerce blocks also need to untick the REST API setting above, or remove `wc/store` with the `members_private_site_rest_namespaces` filter.
 * Changed: Visitors without access can no longer comment on restricted posts, and their comment sections are hidden.
 * Changed: Restricted WooCommerce products are now fully locked, including add to cart.
-* Changed: Some classic themes (e.g. Twenty Twenty-One) now hide featured images on restricted posts. To show them, add `add_filter( 'members_lock_restricted_posts', '__return_false' );` (this also turns off the other new protections for restricted posts).
+* Changed: Some classic themes (e.g. Twenty Twenty-One) now hide featured images on restricted posts. To show them, add `add_filter( 'members_lock_restricted_posts', '__return_false' );` (this also lets visitors without access comment on restricted posts and add restricted products to the cart again, and shows their comment sections).
 
 = 3.3.4 =
 * Fixed: AI tools with no inputs no longer cause Cursor and OpenCode to reject the Members tool list.
