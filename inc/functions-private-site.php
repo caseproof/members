@@ -548,16 +548,6 @@ function members_private_site_rest_content( $response, $handler, $request ) {
 		return $response;
 	}
 
-	// Core treats a logged-in visitor whose request has no REST nonce as logged out. They can
-	// see the site anyway, so don't lock them out of reading it from the site's own scripts.
-	// The nonce is what stops other sites from reading through a member's browser, so this
-	// only applies to same-origin requests and never to JSONP.
-	$cookie_user = wp_validate_auth_cookie( '', 'logged_in' );
-
-	if ( $cookie_user && members_user_can_see_private_site( $cookie_user ) && ! isset( $_GET['_jsonp'] ) && members_is_same_origin_request() ) {
-		return $response;
-	}
-
 	// Core matches routes case-insensitively, so `/WP/v2/posts` reaches the same endpoint.
 	$route = strtolower( trim( $request->get_route(), '/' ) );
 
@@ -566,6 +556,18 @@ function members_private_site_rest_content( $response, $handler, $request ) {
 		$namespace = strtolower( trim( (string) $namespace, '/' ) );
 
 		if ( '' !== $namespace && ( $route === $namespace || str_starts_with( $route, $namespace . '/' ) ) ) {
+
+			// Core treats a logged-in visitor whose request has no REST nonce as logged out. They
+			// can see the site anyway, so don't lock them out of reading it from the site's own
+			// scripts. The nonce is what stops other sites from reading through a member's
+			// browser, so this only applies to same-origin requests and never to JSONP. Only
+			// check a cookie that's there: core reports a missing one as malformed.
+			$cookie      = isset( $_COOKIE[ LOGGED_IN_COOKIE ] ) ? (string) $_COOKIE[ LOGGED_IN_COOKIE ] : '';
+			$cookie_user = '' !== $cookie ? wp_validate_auth_cookie( $cookie, 'logged_in' ) : false;
+
+			if ( $cookie_user && members_user_can_see_private_site( $cookie_user ) && ! isset( $_GET['_jsonp'] ) && members_is_same_origin_request() ) {
+				return $response;
+			}
 
 			return new WP_Error(
 				'rest_not_logged_in',
@@ -601,8 +603,9 @@ function members_private_site_rest_pre_dispatch( $result, $server, $request ) {
 }
 
 /**
- * Sends visitors who can't see a private site to the login page when they make a WooCommerce
- * `?wc-ajax=` request, on any page, including exempt ones such as the login page.
+ * Stops visitors who can't see a private site from making WooCommerce `?wc-ajax=` requests, on
+ * any page, including exempt ones such as the login page. Logged-out visitors are sent to the
+ * login page; logged-in multisite users who aren't members of the site get the "no access" page.
  *
  * @access public
  * @return void
@@ -642,7 +645,7 @@ function members_private_site_block_comment( $post_id = 0 ) {
 
 	// Sites that keep some posts public with `members_is_private_page` can let guests comment.
 	if ( apply_filters( 'members_private_site_block_comment', true, (int) $post_id ) ) {
-		wp_die( esc_html__( 'You must be logged in to comment.', 'members' ), 403 );
+		wp_die( esc_html( is_user_logged_in() ? __( 'You do not have access to comment on this site.', 'members' ) : __( 'You must be logged in to comment.', 'members' ) ), 403 );
 	}
 }
 

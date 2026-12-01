@@ -525,8 +525,8 @@ function members_lock_restricted_post( $required, $post = null ) {
 
 	// `get_the_excerpt()` returns core's fixed "no excerpt" text for a protected post without
 	// running its filter, which would drop the Members message. Leave the excerpt to the Members
-	// `get_the_excerpt` filter, but only where that filter will catch it: it's hooked (not in
-	// wp-admin or admin-ajax) and it checks the current post, so the excerpt must be for that
+	// `get_the_excerpt` filter, but only where that filter will catch it: it's hooked (on the
+	// front end and in admin-ajax, not elsewhere in wp-admin) and it checks the current post, so the excerpt must be for that
 	// post. Anywhere else, keep the post locked and let core's text show.
 	if ( members_is_called_from( 'get_the_excerpt' ) && has_filter( 'get_the_excerpt', 'members_content_permissions_protect' ) && get_the_ID() === $post->ID ) {
 		return false;
@@ -546,7 +546,7 @@ function members_lock_restricted_post( $required, $post = null ) {
  */
 function members_restrict_rest_comment( $prepared_comment, $request ) {
 
-	if ( is_wp_error( $prepared_comment ) || empty( $prepared_comment['comment_post_ID'] ) ) {
+	if ( is_wp_error( $prepared_comment ) || empty( $prepared_comment['comment_post_ID'] ) || ! apply_filters( 'members_lock_restricted_posts', true, get_post( (int) $prepared_comment['comment_post_ID'] ) ) ) {
 		return $prepared_comment;
 	}
 
@@ -568,7 +568,7 @@ function members_restrict_rest_comment( $prepared_comment, $request ) {
  */
 function members_restrict_add_to_cart( $valid, $product_id ) {
 
-	if ( $valid && $product_id && ! members_can_current_user_view_post( (int) $product_id ) ) {
+	if ( $valid && $product_id && ! members_can_current_user_view_post( (int) $product_id ) && apply_filters( 'members_lock_restricted_posts', true, get_post( (int) $product_id ) ) ) {
 		return false;
 	}
 

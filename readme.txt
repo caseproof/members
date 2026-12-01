@@ -262,7 +262,7 @@ So, we just built something we actually enjoyed using.
 * Security: Importing roles no longer changes plugin settings for users who can't manage settings. Thanks to 8add9 for reporting this.
 * Security: Private Site mode now keeps the login, My Account, and registration pages from serving other content.
 * Security: Restricted content no longer shows in "load more" style requests, Bricks search results, or comment lists.
-* New: Private Site setting to hide posts, pages, comments, users, media, WooCommerce products, and BuddyPress members and activity from the REST API for logged-out visitors. On by default. If an app or headless site stops loading content, untick it under Settings > Private Site > REST API.
+* New: Private Site setting to hide posts, pages, comments, users, media, WooCommerce products, and BuddyPress data from the REST API for logged-out visitors. On by default. If an app or headless site stops loading content, untick it under Settings > Private Site > REST API.
 * Changed: On private sites, logged-out visitors can no longer comment or add products to the cart. Sites with a public shop can allow it with the `members_private_site_block_add_to_cart` and `members_private_site_block_wc_ajax` filters (return false); shops using WooCommerce blocks also need to untick the REST API setting above, or remove `wc/store` with the `members_private_site_rest_namespaces` filter.
 * Changed: Visitors without access can no longer comment on restricted posts, and their comment sections are hidden.
 * Changed: Restricted WooCommerce products are now fully locked, including add to cart.
