@@ -158,6 +158,11 @@ final class Site_Abilities {
 				'label'      => __( 'Private site: only logged-in users can see the site.', 'members' ),
 				'risky_when' => true,
 			),
+			'private_rest_content'      => array(
+				'type'       => 'boolean',
+				'label'      => __( 'Private site REST content: while the site is private, hide posts, pages, comments, users, media, WooCommerce products and BuddyPress data from the REST API for logged-out visitors.', 'members' ),
+				'risky_when' => false,
+			),
 			'private_rest_api'          => array(
 				'type'       => 'boolean',
 				'label'      => __( 'Private REST API: only logged-in users can use the REST API.', 'members' ),
@@ -435,6 +440,8 @@ final class Site_Abilities {
 				return __( 'Restricted posts will show up in REST API listings again.', 'members' );
 			case 'private_blog':
 				return __( 'Making the site private means logged-out visitors (and search engines) can\'t see any of it.', 'members' );
+			case 'private_rest_content':
+				return __( 'While the site is private, logged-out visitors will be able to read its posts, pages, comments, users, media, WooCommerce products and BuddyPress data through the REST API.', 'members' );
 			case 'private_rest_api':
 				return __( 'Making the REST API private can break plugins, apps and services that read your site while logged out.', 'members' );
 		}

@@ -122,8 +122,9 @@ final class Role_Import {
 			return;
 		}
 
-		// Check whether the user wants to import settings.
-		$import_settings = ! empty( $_POST['members_import_settings'] );
+		// Settings are only imported for users who could change them on the settings screen.
+		// Role access (`edit_roles`) is not enough on its own.
+		$import_settings = ! empty( $_POST['members_import_settings'] ) && members_current_user_can_manage_settings();
 
 		// Build preview data with conflict detection.
 		$preview_roles   = array();
@@ -347,34 +348,12 @@ final class Role_Import {
 			}
 		}
 
-		// Optionally import settings.
+		// Optionally import settings. Checked again here, since the upload step is a separate
+		// request and the user's capabilities may have changed since.
 		$settings_imported = false;
 
-		if ( ! empty( $preview_data['import_settings'] ) && ! empty( $preview_data['settings'] ) && is_array( $preview_data['settings'] ) ) {
-
-			$defaults     = members_get_default_settings();
-			$existing     = get_option( 'members_settings', array() );
-			$new_settings = is_array( $existing ) ? $existing : array();
-
-			foreach ( $defaults as $key => $default_value ) {
-
-				if ( isset( $preview_data['settings'][ $key ] ) ) {
-					$value = $preview_data['settings'][ $key ];
-
-					// Cast to the same type as the default.
-					if ( is_bool( $default_value ) ) {
-						$new_settings[ $key ] = (bool) $value;
-					} elseif ( is_int( $default_value ) ) {
-						$new_settings[ $key ] = (int) $value;
-					} elseif ( is_string( $default_value ) ) {
-						$new_settings[ $key ] = is_scalar( $value ) ? sanitize_text_field( (string) $value ) : $default_value;
-					} else {
-						$new_settings[ $key ] = map_deep( $value, 'sanitize_text_field' );
-					}
-				}
-			}
-
-			update_option( 'members_settings', $new_settings );
+		if ( ! empty( $preview_data['import_settings'] ) && ! empty( $preview_data['settings'] ) && is_array( $preview_data['settings'] ) && members_current_user_can_manage_settings() ) {
+			update_option( 'members_settings', $this->merge_imported_settings( $preview_data['settings'] ) );
 			$settings_imported = true;
 		}
 
@@ -409,6 +388,40 @@ final class Role_Import {
 
 		wp_safe_redirect( add_query_arg( 'members_imported', '1', members_get_edit_roles_url() ) );
 		exit;
+	}
+
+	/**
+	 * Merges imported settings over the current ones and runs the result through the same
+	 * validation the settings screen uses, so an import can't store anything the settings
+	 * screen wouldn't. Only known settings keys are taken from the file.
+	 *
+	 * @access private
+	 * @param  array  $imported  Settings from the import file.
+	 * @return array
+	 */
+	private function merge_imported_settings( $imported ) {
+
+		$defaults = members_get_default_settings();
+		$existing = get_option( 'members_settings', array() );
+		$settings = wp_parse_args( is_array( $existing ) ? $existing : array(), $defaults );
+
+		foreach ( $defaults as $key => $default_value ) {
+
+			if ( ! array_key_exists( $key, $imported ) ) {
+				continue;
+			}
+
+			$value = $imported[ $key ];
+
+			// Messages are strings; anything else in the file for them is ignored.
+			if ( is_string( $default_value ) && ! is_scalar( $value ) ) {
+				continue;
+			}
+
+			$settings[ $key ] = is_string( $default_value ) ? (string) $value : $value;
+		}
+
+		return members_validate_settings( $settings );
 	}
 
 	/**

@@ -274,12 +274,14 @@ final class Roles {
 								<th scope="row"><label for="members-import-file"><?php esc_html_e( 'Import File (.json)', 'members' ); ?></label></th>
 								<td><input type="file" name="members_import_file" id="members-import-file" accept=".json" /></td>
 							</tr>
+							<?php if ( members_current_user_can_manage_settings() ) : ?>
 							<tr>
 								<th scope="row"><?php esc_html_e( 'Settings', 'members' ); ?></th>
 								<td>
 									<label><input type="checkbox" name="members_import_settings" value="1" /> <?php esc_html_e( 'Also import Members plugin settings', 'members' ); ?></label>
 								</td>
 							</tr>
+							<?php endif; ?>
 						</table>
 
 						<?php submit_button( esc_html__( 'Upload and Preview', 'members' ), 'primary', 'members_import_submit' ); ?>
@@ -635,7 +637,11 @@ final class Roles {
 		</p>
 
 		<ul>
+			<?php if ( members_current_user_can_manage_settings() ) : ?>
 			<li><?php _e( '<strong>Export All</strong> downloads a JSON file containing all roles, capabilities, and plugin settings.', 'members' ); ?></li>
+			<?php else : ?>
+			<li><?php _e( '<strong>Export All</strong> downloads a JSON file containing all roles and capabilities.', 'members' ); ?></li>
+			<?php endif; ?>
 			<li><?php _e( '<strong>Export (Bulk Action)</strong> lets you select specific roles to export using the checkboxes.', 'members' ); ?></li>
 			<li><?php _e( '<strong>Import</strong> uploads a previously exported JSON file. You can preview all roles and choose to import, skip, overwrite, or rename each one before confirming.', 'members' ); ?></li>
 		</ul>

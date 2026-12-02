@@ -114,7 +114,10 @@ final class Role_Export {
 
 		$file_headers = get_file_data( members_plugin()->dir . 'members.php', array( 'Version' => 'Version' ) );
 
-		// Build export data. Only include settings for full (non-selective) exports.
+		// Build export data. Only include settings for full (non-selective) exports, and only for
+		// users who can see the settings screen.
+		$include_settings = empty( $role_slugs ) && members_current_user_can_manage_settings();
+
 		$data = array(
 			'meta' => array(
 				'plugin'         => 'members',
@@ -125,7 +128,7 @@ final class Role_Export {
 				'wp_version'     => get_bloginfo( 'version' ),
 			),
 			'roles'    => $roles,
-			'settings' => empty( $role_slugs ) ? get_option( 'members_settings', members_get_default_settings() ) : array(),
+			'settings' => $include_settings ? get_option( 'members_settings', members_get_default_settings() ) : array(),
 		);
 
 		// Send file download.
