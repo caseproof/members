@@ -145,7 +145,7 @@ function members_get_post_roles_for_rest( $post_id ) {
 	$roles = members_get_post_roles( $post_id );
 
 	if ( empty( $roles ) ) {
-		$legacy = get_post_meta( $post_id, '_role', false );
+		$legacy = members_filter_blank_roles( get_post_meta( $post_id, '_role', false ) );
 
 		if ( ! empty( $legacy ) ) {
 			$roles = array();
@@ -1035,11 +1035,15 @@ function members_convert_old_post_meta( $post_id ) {
 		// Delete the old '_role' post meta.
 		delete_post_meta( $post_id, '_role' );
 
-		// Check if there are any roles for the '_members_access_role' meta key.
-		$new_roles = get_post_meta( $post_id, '_members_access_role', false );
+		// Check if there are any roles for the '_members_access_role' meta key. Blank rows don't
+		// count, or a real legacy role would be dropped without being converted.
+		$new_roles = members_get_post_roles( $post_id );
 
 		// If new roles were found, don't do any conversion.
 		if ( empty( $new_roles ) ) {
+
+			// Any rows left under the new key are blank, so clear them out.
+			delete_post_meta( $post_id, '_members_access_role' );
 
 			// Loop through the old meta values for '_role' and add them to the new '_members_access_role' meta key.
 			foreach ( $old_roles as $role )

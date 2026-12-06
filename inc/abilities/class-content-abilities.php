@@ -575,7 +575,7 @@ final class Content_Abilities {
 			$roles = get_post_meta( $post_id, '_role', false );
 		}
 
-		return array_values( array_filter( (array) $roles, 'is_string' ) );
+		return members_filter_blank_roles( $roles );
 	}
 
 	/**
