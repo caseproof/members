@@ -39,7 +39,23 @@ function members_has_post_permissions( $post_id = '' ) {
  * @return array
  */
 function members_get_post_roles( $post_id ) {
-	return get_post_meta( $post_id, '_members_access_role', false );
+	return members_filter_blank_roles( get_post_meta( $post_id, '_members_access_role', false ) );
+}
+
+/**
+ * Drops blank and non-string values from a list of stored role meta values. Old installs can
+ * have empty rows saved before blanks were blocked, and an empty row is not a restriction.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  mixed  $roles  Raw meta values.
+ * @return array
+ */
+function members_filter_blank_roles( $roles ) {
+
+	return array_values( array_filter( (array) $roles, static function ( $role ) {
+		return is_string( $role ) && '' !== trim( $role );
+	} ) );
 }
 
 /**
@@ -1003,8 +1019,8 @@ function members_is_rest_read_request() {
  */
 function members_convert_old_post_meta( $post_id ) {
 
-	// Check if there are any meta values for the '_role' meta key.
-	$old_roles = get_post_meta( $post_id, '_role', false );
+	// Check if there are any meta values for the '_role' meta key, ignoring blank ones.
+	$old_roles = members_filter_blank_roles( get_post_meta( $post_id, '_role', false ) );
 
 	// Never mutate the database during a REST read (e.g. the posts_results backstop and the
 	// front-end permission checks run on unauthenticated GETs). Report the legacy roles read-only
