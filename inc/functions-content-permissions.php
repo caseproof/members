@@ -39,7 +39,23 @@ function members_has_post_permissions( $post_id = '' ) {
  * @return array
  */
 function members_get_post_roles( $post_id ) {
-	return get_post_meta( $post_id, '_members_access_role', false );
+	return members_filter_blank_roles( get_post_meta( $post_id, '_members_access_role', false ) );
+}
+
+/**
+ * Drops blank and non-string values from a list of stored role meta values. Old installs can
+ * have empty rows saved before blanks were blocked, and an empty row is not a restriction.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  mixed  $roles  Raw meta values.
+ * @return array
+ */
+function members_filter_blank_roles( $roles ) {
+
+	return array_values( array_filter( (array) $roles, static function ( $role ) {
+		return is_string( $role ) && '' !== trim( $role );
+	} ) );
 }
 
 /**
@@ -129,7 +145,7 @@ function members_get_post_roles_for_rest( $post_id ) {
 	$roles = members_get_post_roles( $post_id );
 
 	if ( empty( $roles ) ) {
-		$legacy = get_post_meta( $post_id, '_role', false );
+		$legacy = members_filter_blank_roles( get_post_meta( $post_id, '_role', false ) );
 
 		if ( ! empty( $legacy ) ) {
 			$roles = array();
@@ -1003,8 +1019,8 @@ function members_is_rest_read_request() {
  */
 function members_convert_old_post_meta( $post_id ) {
 
-	// Check if there are any meta values for the '_role' meta key.
-	$old_roles = get_post_meta( $post_id, '_role', false );
+	// Check if there are any meta values for the '_role' meta key, ignoring blank ones.
+	$old_roles = members_filter_blank_roles( get_post_meta( $post_id, '_role', false ) );
 
 	// Never mutate the database during a REST read (e.g. the posts_results backstop and the
 	// front-end permission checks run on unauthenticated GETs). Report the legacy roles read-only
@@ -1019,11 +1035,15 @@ function members_convert_old_post_meta( $post_id ) {
 		// Delete the old '_role' post meta.
 		delete_post_meta( $post_id, '_role' );
 
-		// Check if there are any roles for the '_members_access_role' meta key.
-		$new_roles = get_post_meta( $post_id, '_members_access_role', false );
+		// Check if there are any roles for the '_members_access_role' meta key. Blank rows don't
+		// count, or a real legacy role would be dropped without being converted.
+		$new_roles = members_get_post_roles( $post_id );
 
 		// If new roles were found, don't do any conversion.
 		if ( empty( $new_roles ) ) {
+
+			// Any rows left under the new key are blank or not text, so clear them out.
+			delete_post_meta( $post_id, '_members_access_role' );
 
 			// Loop through the old meta values for '_role' and add them to the new '_members_access_role' meta key.
 			foreach ( $old_roles as $role )
