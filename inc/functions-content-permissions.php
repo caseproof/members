@@ -1042,7 +1042,7 @@ function members_convert_old_post_meta( $post_id ) {
 		// If new roles were found, don't do any conversion.
 		if ( empty( $new_roles ) ) {
 
-			// Any rows left under the new key are blank, so clear them out.
+			// Any rows left under the new key are blank or not text, so clear them out.
 			delete_post_meta( $post_id, '_members_access_role' );
 
 			// Loop through the old meta values for '_role' and add them to the new '_members_access_role' meta key.

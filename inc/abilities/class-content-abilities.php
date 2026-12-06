@@ -287,8 +287,10 @@ final class Content_Abilities {
 					'value' => $role,
 				)
 				: array(
+					// Blank rows aren't a restriction, so don't list posts that only have those.
 					'key'     => $key,
-					'compare' => 'EXISTS',
+					'value'   => '',
+					'compare' => '!=',
 				);
 		}
 
