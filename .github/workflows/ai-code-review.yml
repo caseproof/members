@@ -4,10 +4,10 @@
 #
 # This workflow runs multiple AI code review models in parallel, then merges (when 2+ succeed) and posts one GitHub PR review.
 #
-# In order to initiate this workflow, request a review from the `ai-reviewers` team or the `cspf-services` bot user.
-# The branch ruleset requests the team. The workflow posts the review as `cspf-services`. Rerequest the team, or
-# rerequest `cspf-services`, to run another review. If the bot has already approved and you want a fresh review,
-# remove the bot from the review request list and add it again, or rerequest the team.
+# In order to initiate this workflow, request a review from the `cspf-services` bot user.
+# AI Code Review Request requests that review when a pull request is opened or reopened. The workflow posts the
+# review as `cspf-services`. Rerequest `cspf-services` to run another review. If the bot has already approved
+# and you want a fresh review, remove the bot from the review request list and add it again.
 #
 # A review request for anyone else still starts this workflow. The plan job skips that run before a runner starts.
 #
@@ -70,7 +70,8 @@
 #   AI_CODE_REVIEW_READ_APP_PKEY — organization secret. Private key for that app.
 #     The OpenCode install step clones caseproof-ai-plugins with its token.
 #   AI_CODE_REVIEW_PR_WRITE — PAT for the service bot (cspf-services). Pull requests: write only.
-#     Used to submit the review as the bot, not github-actions[bot].
+#     Used in ai-code-review-request (request cspf-services) and merge submit (post the review) so those actions run
+#     as the bot, not github-actions[bot], and review_requested events are not suppressed.
 #   AI_REVIEW_ANALYTICS_CF_ACCESS_CLIENT_ID — Cloudflare Access client id for the analytics write token.
 #   AI_REVIEW_ANALYTICS_CF_ACCESS_CLIENT_SECRET — Cloudflare Access client secret for that token.
 #
@@ -123,8 +124,8 @@ jobs:
   plan:
     name: Plan review
     # This job does not check out the repo or attach the s3-cache extra. The plan action takes models as an input.
-    # Review runs for cspf-services or the ai-reviewers team. Any other request skips before a runner starts.
-    if: github.event.requested_reviewer.login == 'cspf-services' || github.event.requested_team.slug == 'ai-reviewers'
+    # Review runs for cspf-services. Any other request skips before a runner starts.
+    if: github.event.requested_reviewer.login == 'cspf-services'
     runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64
     outputs:
       shouldReview: ${{ steps.plan.outputs.shouldReview }}
