@@ -87,9 +87,11 @@
 # GITHUB_TOKEN permissions (job-scoped least privilege):
 #   plan:   contents:read, pull-requests:read, issues:read — score the PR and build the matrix
 #   review: contents:read, pull-requests:read, issues:read — checkout, gh pr diff/view, same-repo linked issues. The job fetches prior review threads before the agent starts.
-#   merge:  contents:read, pull-requests:read — checkout, gh pr diff; prepare payload via gh-submit-code-review; submit uses AI_CODE_REVIEW_PR_WRITE
+#   merge:  contents:read, pull-requests:read — checkout; the job writes the pull request diff and author before the payload step. Submit uses AI_CODE_REVIEW_PR_WRITE
 #   report: actions:read, contents:read — download artifacts, read review timing, and fetch this private action
 #
+# The payload step reads that diff file and does not run gh. When the pull request author is not cspf-services, a COMMENT
+# event is replaced with intendedVerdict, or with the verdict in the source review.
 # When GitHub rejects the inline review, submit posts the source review with no line comments and the same event.
 # If that event is rejected, it posts the same body as COMMENT. The review ends with a link to the raw payload artifact.
 #
@@ -535,6 +537,43 @@ jobs:
           test -s "$FILE"
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
 
+      - name: Write pull request diff and author
+        id: submit-context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          DIFF_FILE: ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-diff.txt
+        run: |
+          set -euo pipefail
+          mkdir -p "${{ env.REVIEWS_DIR }}"
+          max=262144
+          if gh pr diff "${{ steps.meta.outputs.pr_number }}" --repo "${{ github.repository }}" > "$DIFF_FILE.full"; then
+            bytes=$(wc -c < "$DIFF_FILE.full" | tr -d '[:space:]')
+            if [ "$bytes" -gt "$max" ]; then
+              head -c "$max" "$DIFF_FILE.full" > "$DIFF_FILE"
+              printf '\n\n[diff truncated to %s bytes]\n' "$max" >> "$DIFF_FILE"
+              echo "truncated=true" >> "$GITHUB_OUTPUT"
+            else
+              mv "$DIFF_FILE.full" "$DIFF_FILE"
+              echo "truncated=false" >> "$GITHUB_OUTPUT"
+            fi
+            rm -f "$DIFF_FILE.full"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Wrote ${bytes} bytes of diff for ${PR_AUTHOR}."
+          else
+            : > "$DIFF_FILE"
+            rm -f "$DIFF_FILE.full"
+            {
+              echo "truncated=true"
+              echo "available=false"
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::The pull request diff is unavailable. Findings belong in the review body."
+          fi
+          {
+            echo "author=$PR_AUTHOR"
+            echo "diff_file=$DIFF_FILE"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Prepare pull request review payload
         env:
           GH_TOKEN: ${{ github.token }}
@@ -560,8 +599,12 @@ jobs:
 
             ## CI context
             - The review will be submitted as GitHub user `${{ env.REVIEWER_LOGIN }}`, not `github.actor`.
-            - For self-review detection, compare the PR author to `${{ env.REVIEWER_LOGIN }}` (use `pull_request.head.user.login` for fork PRs).
-            - Run `gh pr diff ${{ steps.meta.outputs.pr_number }}` with `--repo ${{ github.repository }}` before choosing inline comment lines.
+            - PR author: `${{ steps.submit-context.outputs.author }}`.
+            - ${{ steps.submit-context.outputs.author == env.REVIEWER_LOGIN && 'This is a self-review. Set event to COMMENT and set intendedVerdict to APPROVE or REQUEST_CHANGES.' || 'This is not a self-review. Set event to APPROVE or REQUEST_CHANGES. Do not use COMMENT.' }}
+            - Do not run `gh pr view`, `gh api`, or any other command to discover the author.
+            - The pull request diff is already in `${{ steps.submit-context.outputs.diff_file }}`. Read that file before choosing inline comment lines.
+            - Ignore the skill instruction to run `gh pr diff`. Do not run a shell command.
+            - ${{ steps.submit-context.outputs.available == 'false' && 'The diff is unavailable. Route every finding to the review body.' || steps.submit-context.outputs.truncated == 'true' && 'The diff file is truncated. Route findings that are not in the saved diff to body.' || 'The diff file is the full pull request diff.' }}
             - Route findings without a valid diff line to `body` (File-scoped findings), not `comments[]`.
             - Write the validated JSON payload to exactly ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-github-payload.json. Do not call the GitHub API.
             - Do not post `gh pr comment`. Do not modify application source files.
@@ -574,6 +617,8 @@ jobs:
           REVIEW_PAYLOAD: ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-github-payload.json
           SOURCE_FILE: ${{ steps.source.outputs.file }}
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
+          PR_AUTHOR: ${{ steps.submit-context.outputs.author }}
+          REVIEWER_LOGIN: ${{ env.REVIEWER_LOGIN }}
           ARTIFACT_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ARTIFACT_NAME: code-reviews-${{ steps.meta.outputs.review_scope }}
           PAYLOAD_NAME: code-review-${{ steps.meta.outputs.review_scope }}-github-payload.json
@@ -626,17 +671,94 @@ jobs:
               > "$REVIEW_PAYLOAD_API"
           }
 
+          verdict_from_source() {
+            local section changes approve
+            section="$(awk '
+              /^## Verdict/ { capture = 1 }
+              capture && /^## / && !/^## Verdict/ { capture = 0 }
+              capture { print; next }
+              /\*\*Verdicts?:\*\*/ { print }
+            ' "$SOURCE_FILE")"
+            [ -n "$section" ] || return 0
+            changes="$(printf '%s\n' "$section" | grep -c -F '**REQUEST_CHANGES**' || true)"
+            approve="$(printf '%s\n' "$section" | grep -c -F '**APPROVE**' || true)"
+            if [ "$changes" -gt 0 ]; then
+              printf '%s\n' "REQUEST_CHANGES"
+            elif [ "$approve" -gt 0 ]; then
+              printf '%s\n' "APPROVE"
+            fi
+          }
+
+          resolve_event() {
+            local event="$1" intended parsed
+            if [ -z "$PR_AUTHOR" ]; then
+              printf '%s\n' "$event"
+              return 0
+            fi
+            if [ "$PR_AUTHOR" = "$REVIEWER_LOGIN" ]; then
+              if [ "$event" != "COMMENT" ]; then
+                echo "Self-review by ${PR_AUTHOR}; review event set to COMMENT." >&2
+              fi
+              printf '%s\n' "COMMENT"
+              return 0
+            fi
+            if [ "$event" = "APPROVE" ] || [ "$event" = "REQUEST_CHANGES" ]; then
+              printf '%s\n' "$event"
+              return 0
+            fi
+            intended="$(jq -r '.intendedVerdict // empty' "$REVIEW_PAYLOAD")"
+            if [ "$intended" = "APPROVE" ] || [ "$intended" = "REQUEST_CHANGES" ]; then
+              echo "Review event set to ${intended} from intendedVerdict." >&2
+              printf '%s\n' "$intended"
+              return 0
+            fi
+            parsed="$(verdict_from_source)"
+            if [ "$parsed" = "APPROVE" ] || [ "$parsed" = "REQUEST_CHANGES" ]; then
+              echo "Review event set to ${parsed} from the source review." >&2
+              printf '%s\n' "$parsed"
+              return 0
+            fi
+            printf '%s\n' "$event"
+          }
+
+          event_from_source() {
+            local parsed
+            if [ -z "$PR_AUTHOR" ] || [ "$PR_AUTHOR" = "$REVIEWER_LOGIN" ]; then
+              if [ "$PR_AUTHOR" = "$REVIEWER_LOGIN" ]; then
+                echo "Self-review by ${PR_AUTHOR}; review event set to COMMENT." >&2
+              fi
+              printf '%s\n' "COMMENT"
+              return 0
+            fi
+            parsed="$(verdict_from_source)"
+            if [ "$parsed" = "APPROVE" ] || [ "$parsed" = "REQUEST_CHANGES" ]; then
+              echo "Review event set to ${parsed} from the source review." >&2
+              printf '%s\n' "$parsed"
+              return 0
+            fi
+            printf '%s\n' "COMMENT"
+          }
+
           EVENT=""
+          payload_rejected=false
           if [ -f "$REVIEW_PAYLOAD" ] && jq -e 'type == "object" and (.event | type == "string") and (.body | type == "string")' "$REVIEW_PAYLOAD" >/dev/null 2>&1; then
-            EVENT="$(jq -r '.event // empty' "$REVIEW_PAYLOAD")"
-            if jq '{commit_id, event, body, comments}' "$REVIEW_PAYLOAD" > "$REVIEW_PAYLOAD_API"; then
+            EVENT="$(resolve_event "$(jq -r '.event // empty' "$REVIEW_PAYLOAD")")"
+            if jq --arg event "$EVENT" '{commit_id, event: $event, body, comments}' "$REVIEW_PAYLOAD" > "$REVIEW_PAYLOAD_API"; then
               if submit_review "$REVIEW_PAYLOAD_API"; then
                 exit 0
               fi
             fi
+            payload_rejected=true
+          else
+            echo "::warning::Review payload is missing or invalid. Resolving the event from the source review."
+            EVENT="$(event_from_source)"
           fi
 
-          echo "::warning::Inline pull request review was rejected. Posting the source review without line comments."
+          if [ "$payload_rejected" = true ]; then
+            echo "::warning::Inline pull request review was rejected. Posting the source review without line comments."
+          else
+            echo "::warning::Posting the source review without line comments."
+          fi
           echo "::group::Rejected review payload"
           stop_token="$(openssl rand -hex 16)"
           if [ -f "$REVIEW_PAYLOAD" ]; then
@@ -676,6 +798,7 @@ jobs:
             ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-*.md
             ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-*.usage.json
             ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-github-payload.json
+            ${{ env.REVIEWS_DIR }}/code-review-${{ steps.meta.outputs.review_scope }}-diff.txt
             ${{ env.REVIEWS_DIR }}/review-url.txt
             ~/.local/share/opencode/log
           if-no-files-found: warn
