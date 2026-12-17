@@ -523,11 +523,21 @@ function members_lock_restricted_post( $required, $post = null ) {
 	// A restricted post looks different depending on who is looking, so the page must not be
 	// cached for everyone, whether this visitor sees the post or the message. Feeds show
 	// everyone the same thing.
-	if ( ! is_admin() && ! is_feed() && members_post_or_ancestor_has_role_meta( $post->ID ) ) {
+	$restricted = members_post_or_ancestor_has_role_meta( $post->ID );
+
+	if ( $restricted && ! is_admin() && ! is_feed() ) {
 		members_do_not_cache_page( 'content_permissions' );
 	}
 
-	if ( members_can_current_user_view_post( $post->ID ) || ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
+	// With no role meta on the post or its parents, only a `members_can_user_view_post` filter
+	// could block it. Skip the full check (which loads the post's meta) when none is hooked.
+	// Role meta supplied only through a `get_post_metadata` filter isn't seen here; see
+	// members_post_has_role_meta().
+	if ( ! $restricted && ! has_filter( 'members_can_user_view_post' ) ) {
+		return $required;
+	}
+
+	if ( ! apply_filters( 'members_lock_restricted_posts', true, $post ) || members_can_current_user_view_post( $post->ID ) ) {
 		return $required;
 	}
 
@@ -1215,7 +1225,7 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 
 		$seen[ $current ] = true;
 
-		if ( get_post_meta( $current, '_members_access_role', false ) || get_post_meta( $current, '_role', false ) ) {
+		if ( members_post_has_role_meta( $current ) ) {
 			return true;
 		}
 
@@ -1229,6 +1239,37 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 	}
 
 	return false;
+}
+
+/**
+ * Whether a post has `_members_access_role` or legacy `_role` meta.
+ *
+ * `get_post_meta()` loads all of a post's meta the first time it's asked, which adds up when
+ * this runs for every post on a page. Unless the post's meta is already in memory, ask the
+ * database about just these two keys instead. With a persistent object cache (Redis, Memcached)
+ * we always ask the database, since checking that cache would itself pull all the meta into
+ * memory. The direct query skips `get_post_metadata` filters, so role meta that only exists
+ * through one isn't seen by it.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  int  $post_id  Post ID.
+ * @return bool
+ */
+function members_post_has_role_meta( $post_id ) {
+
+	global $wpdb;
+
+	if ( ! wp_using_ext_object_cache() && false !== wp_cache_get( $post_id, 'post_meta' ) ) {
+		return (bool) ( get_post_meta( $post_id, '_members_access_role', false ) || get_post_meta( $post_id, '_role', false ) );
+	}
+
+	return (bool) $wpdb->get_var(
+		$wpdb->prepare(
+			"SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key IN ( '_members_access_role', '_role' ) LIMIT 1",
+			$post_id
+		)
+	);
 }
 
 /**
