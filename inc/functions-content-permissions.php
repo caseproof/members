@@ -1333,8 +1333,9 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * also aren't marked uncacheable. The `the_content`, excerpt, and comment text filters still run
  * the full check and hide them.
  *
- * Holds one entry per restricted post: about 5 MB per 100,000 restricted posts, on each request
- * that checks a post.
+ * Read in batches of 10,000 IDs, freeing each batch's query result before the next, since `wpdb`
+ * holds one object per row until its next query. Per 100,000 restricted posts that's about 5 MB
+ * kept and 11 MB at the peak, on each request that checks a post.
  *
  * @since  3.3.6
  * @access public
@@ -1357,30 +1358,58 @@ function members_get_role_meta_post_ids( $reset = false ) {
 
 	if ( ! isset( $ids[ $blog_id ] ) ) {
 
-		$found = $wpdb->get_col(
-			"SELECT DISTINCT post_id FROM {$wpdb->postmeta}
-			WHERE meta_key IN ( '_members_access_role', '_role' )"
-		);
+		$set   = array();
+		$after = 0;
+		$batch = 10000;
 
-		// An error also comes back as an empty list, which would read as "nothing is restricted".
-		if ( $wpdb->last_error ) {
-			return false;
+		do {
+			$chunk = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT DISTINCT post_id FROM {$wpdb->postmeta}
+					WHERE meta_key IN ( '_members_access_role', '_role' ) AND post_id > %d
+					ORDER BY post_id LIMIT %d",
+					$after,
+					$batch
+				)
+			);
+
+			// An error also comes back as an empty list, which would read as "nothing is
+			// restricted". Read it before flush() clears it.
+			$failed = (bool) $wpdb->last_error;
+
+			$wpdb->flush();
+
+			if ( $failed ) {
+				return false;
+			}
+
+			foreach ( $chunk as $id ) {
+				$set[ (int) $id ] = true;
+			}
+
+			$after = $chunk ? (int) end( $chunk ) : $after;
+
+		} while ( count( $chunk ) === $batch );
+
+		if ( has_filter( 'members_role_meta_post_ids' ) ) {
+
+			/**
+			 * Filters the IDs of posts that carry content-permission role meta. Add IDs here if
+			 * your code supplies `_members_access_role` without storing it in the postmeta table,
+			 * so the lock and the no-cache marking cover them. This doesn't hide them from REST:
+			 * members_get_hidden_protected_post_ids() reads the table on its own and has no
+			 * filter. REST collections can add IDs with `members_rest_hidden_post_ids`; single
+			 * REST reads can't be extended.
+			 *
+			 * @since 3.3.6
+			 * @param int[]  $found  Post IDs.
+			 */
+			$found = (array) apply_filters( 'members_role_meta_post_ids', array_keys( $set ) );
+
+			$set = array_fill_keys( array_map( 'intval', $found ), true );
 		}
 
-		/**
-		 * Filters the IDs of posts that carry content-permission role meta. Add IDs here if
-		 * your code supplies `_members_access_role` without storing it in the postmeta table,
-		 * so the lock and the no-cache marking cover them. This doesn't hide them from REST:
-		 * members_get_hidden_protected_post_ids() reads the table on its own and has no
-		 * filter. REST collections can add IDs with `members_rest_hidden_post_ids`; single
-		 * REST reads can't be extended.
-		 *
-		 * @since 3.3.6
-		 * @param int[]  $found  Post IDs.
-		 */
-		$found = (array) apply_filters( 'members_role_meta_post_ids', array_map( 'intval', $found ) );
-
-		$ids[ $blog_id ] = array_fill_keys( array_map( 'intval', $found ), true );
+		$ids[ $blog_id ] = $set;
 	}
 
 	return $ids[ $blog_id ];
