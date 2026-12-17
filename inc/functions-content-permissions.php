@@ -1243,9 +1243,11 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * Whether a post has `_members_access_role` or legacy `_role` meta.
  *
  * `get_post_meta()` loads all of a post's meta the first time it's asked, which adds up when
- * this runs for every post on a page. If the post's meta isn't loaded yet, ask the database
- * about just these two keys instead. That skips `get_post_metadata` filters, so role meta that
- * only exists through one isn't seen until the post's meta is loaded.
+ * this runs for every post on a page. Unless the post's meta is already in memory, ask the
+ * database about just these two keys instead. With a persistent object cache (Redis, Memcached)
+ * we always ask the database, since checking that cache would itself pull all the meta into
+ * memory. The direct query skips `get_post_metadata` filters, so role meta that only exists
+ * through one isn't seen by it.
  *
  * @since  3.3.6
  * @access public
@@ -1256,7 +1258,7 @@ function members_post_has_role_meta( $post_id ) {
 
 	global $wpdb;
 
-	if ( false !== wp_cache_get( $post_id, 'post_meta' ) ) {
+	if ( ! wp_using_ext_object_cache() && false !== wp_cache_get( $post_id, 'post_meta' ) ) {
 		return (bool) ( get_post_meta( $post_id, '_members_access_role', false ) || get_post_meta( $post_id, '_role', false ) );
 	}
 
