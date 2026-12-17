@@ -1278,6 +1278,11 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 	$seen       = array();
 	$guard      = 0;
 
+	// The lookup failed, so we can't prove the post is unrestricted: send it to the full check.
+	if ( false === $restricted ) {
+		return true;
+	}
+
 	if ( empty( $restricted ) ) {
 		return false;
 	}
@@ -1321,10 +1326,12 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * Read straight from the postmeta table, so role meta that only exists through a
  * `get_post_metadata` filter isn't in it. Unless their IDs are added with the
  * `members_role_meta_post_ids` filter, such posts (and posts that inherit from them) are not
- * covered by members_lock_restricted_post(): users who can't view them can still comment on them
- * through `wp-comments-post.php` (REST comments still run the full check), `get_the_content()`
- * used without `the_content` shows them, and pages showing them aren't marked uncacheable. The
- * `the_content`, excerpt, and comment text filters still run the full check and hide them.
+ * covered by members_lock_restricted_post(), so anything that relies only on
+ * `post_password_required()` lets them through. For example: comments posted through
+ * `wp-comments-post.php` (REST comments still run the full check), `get_the_content()` used
+ * without `the_content`, the footnotes block, and post meta block bindings. Pages showing them
+ * also aren't marked uncacheable. The `the_content`, excerpt, and comment text filters still run
+ * the full check and hide them.
  *
  * Holds one entry per restricted post: about 5 MB per 100,000 restricted posts, on each request
  * that checks a post.
@@ -1332,7 +1339,8 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * @since  3.3.6
  * @access public
  * @param  bool  $reset  Clear the list for the current site.
- * @return array<int, true>
+ * @return array<int, true>|false  False if the query failed; nothing is stored, so the next call
+ *                                 tries again.
  */
 function members_get_role_meta_post_ids( $reset = false ) {
 
@@ -1353,6 +1361,11 @@ function members_get_role_meta_post_ids( $reset = false ) {
 			"SELECT DISTINCT post_id FROM {$wpdb->postmeta}
 			WHERE meta_key IN ( '_members_access_role', '_role' )"
 		);
+
+		// An error also comes back as an empty list, which would read as "nothing is restricted".
+		if ( $wpdb->last_error ) {
+			return false;
+		}
 
 		/**
 		 * Filters the IDs of posts that carry content-permission role meta. Add IDs here if
