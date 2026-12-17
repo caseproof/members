@@ -27,9 +27,10 @@ if (!defined('ABSPATH')) {
  * @access public
  * @param  int     $user_id
  * @param  int     $post_id
+ * @param  array   $walked   Internal: IDs already checked in this parent walk.
  * @return bool
  */
-function members_can_user_view_post( $user_id, $post_id = '' ) {
+function members_can_user_view_post( $user_id, $post_id = '', $walked = array() ) {
 
 	// If no post ID is given, assume we're in The Loop and get the current post's ID.
 	if ( ! $post_id ) {
@@ -98,11 +99,15 @@ function members_can_user_view_post( $user_id, $post_id = '' ) {
 
 		if ( $post instanceof \WP_Post ) {
 
-			$parent_id = $post->post_parent;
+			$parent_id = (int) $post->post_parent;
+
+			// Remember this post, so a parent loop (A's parent is B, B's parent is A) stops
+			// instead of recursing until PHP runs out of memory.
+			$walked[ (int) $post->ID ] = true;
 
 			// If the post has a parent, check if the user has permission to view it.
-			if ( 0 < $parent_id ) {
-				$can_view = members_can_user_view_post( $user_id, $parent_id );
+			if ( 0 < $parent_id && ! isset( $walked[ $parent_id ] ) ) {
+				$can_view = members_can_user_view_post( $user_id, $parent_id, $walked );
 			}
 		}
 	}

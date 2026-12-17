@@ -523,8 +523,16 @@ function members_lock_restricted_post( $required, $post = null ) {
 	// A restricted post looks different depending on who is looking, so the page must not be
 	// cached for everyone, whether this visitor sees the post or the message. Feeds show
 	// everyone the same thing.
-	if ( ! is_admin() && ! is_feed() && members_post_or_ancestor_has_role_meta( $post->ID ) ) {
+	$restricted = members_post_or_ancestor_has_role_meta( $post->ID );
+
+	if ( $restricted && ! is_admin() && ! is_feed() ) {
 		members_do_not_cache_page( 'content_permissions' );
+	}
+
+	// With no restriction on the post or its parents, only a `members_can_user_view_post` filter
+	// could block it. Skip the full check (which loads the post's meta) when none is hooked.
+	if ( ! $restricted && ! has_filter( 'members_can_user_view_post' ) ) {
+		return $required;
 	}
 
 	if ( members_can_current_user_view_post( $post->ID ) || ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
@@ -1215,7 +1223,7 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 
 		$seen[ $current ] = true;
 
-		if ( get_post_meta( $current, '_members_access_role', false ) || get_post_meta( $current, '_role', false ) ) {
+		if ( members_post_has_role_meta( $current ) ) {
 			return true;
 		}
 
@@ -1229,6 +1237,35 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 	}
 
 	return false;
+}
+
+/**
+ * Whether a post has `_members_access_role` or legacy `_role` meta.
+ *
+ * `get_post_meta()` loads all of a post's meta the first time it's asked, which adds up when
+ * this runs for every post on a page. If the post's meta isn't loaded yet, ask the database
+ * about just these two keys instead. That skips `get_post_metadata` filters, so role meta that
+ * only exists through one isn't seen until the post's meta is loaded.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  int  $post_id  Post ID.
+ * @return bool
+ */
+function members_post_has_role_meta( $post_id ) {
+
+	global $wpdb;
+
+	if ( false !== wp_cache_get( $post_id, 'post_meta' ) ) {
+		return (bool) ( get_post_meta( $post_id, '_members_access_role', false ) || get_post_meta( $post_id, '_role', false ) );
+	}
+
+	return (bool) $wpdb->get_var(
+		$wpdb->prepare(
+			"SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key IN ( '_members_access_role', '_role' ) LIMIT 1",
+			$post_id
+		)
+	);
 }
 
 /**
