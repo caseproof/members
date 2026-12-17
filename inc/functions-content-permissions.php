@@ -503,6 +503,12 @@ function members_enable_content_permissions() {
  *
  * Set the `members_lock_restricted_posts` filter to false to turn this off.
  *
+ * Core, themes, and builders call this for nearly every post they touch, so a post that has no
+ * restriction on itself or any ancestor is let through after a cheap lookup, without the full
+ * permission check (which loads the post's meta). Restrictions that exist only in a
+ * `members_can_user_view_post` filter are still enforced by the `the_content`, excerpt, and
+ * comment filters, as before the lock existed.
+ *
  * @access public
  * @param  bool              $required  Whether core requires a password.
  * @param  int|WP_Post|null  $post      The post.
@@ -516,18 +522,18 @@ function members_lock_restricted_post( $required, $post = null ) {
 
 	$post = get_post( $post );
 
-	if ( ! $post instanceof \WP_Post ) {
+	if ( ! $post instanceof \WP_Post || ! members_post_or_ancestor_has_role_meta( $post->ID ) ) {
 		return $required;
 	}
 
 	// A restricted post looks different depending on who is looking, so the page must not be
 	// cached for everyone, whether this visitor sees the post or the message. Feeds show
 	// everyone the same thing.
-	if ( ! is_admin() && ! is_feed() && members_post_or_ancestor_has_role_meta( $post->ID ) ) {
+	if ( ! is_admin() && ! is_feed() ) {
 		members_do_not_cache_page( 'content_permissions' );
 	}
 
-	if ( members_can_current_user_view_post( $post->ID ) || ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
+	if ( ! apply_filters( 'members_lock_restricted_posts', true, $post ) || members_can_current_user_view_post( $post->ID ) ) {
 		return $required;
 	}
 
@@ -1194,6 +1200,9 @@ function members_rest_user_can_view_restricted_post( $user_id, $post_id ) {
  * its restriction roots from). Lets single-item reads skip the full hidden-set computation for the
  * common case of an unrestricted post without ever disagreeing with the authoritative set.
  *
+ * Reads the per-request list from members_get_role_meta_post_ids() rather than each post's meta,
+ * since this runs for nearly every post a page touches and loading their meta adds up.
+ *
  * @since 3.2.25
  * @access public
  * @param  int  $post_id  Post ID.
@@ -1201,9 +1210,14 @@ function members_rest_user_can_view_restricted_post( $user_id, $post_id ) {
  */
 function members_post_or_ancestor_has_role_meta( $post_id ) {
 
-	$current = (int) $post_id;
-	$seen    = array();
-	$guard   = 0;
+	$restricted = members_get_role_meta_post_ids();
+	$current    = (int) $post_id;
+	$seen       = array();
+	$guard      = 0;
+
+	if ( empty( $restricted ) ) {
+		return false;
+	}
 
 	while ( $current && ! isset( $seen[ $current ] ) ) {
 
@@ -1215,7 +1229,7 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 
 		$seen[ $current ] = true;
 
-		if ( get_post_meta( $current, '_members_access_role', false ) || get_post_meta( $current, '_role', false ) ) {
+		if ( isset( $restricted[ $current ] ) ) {
 			return true;
 		}
 
@@ -1230,6 +1244,78 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
 
 	return false;
 }
+
+/**
+ * IDs of every post on the current site carrying content-permission role meta
+ * (`_members_access_role` or legacy `_role`), as a set keyed by ID.
+ *
+ * One indexed query per site per request, so checking whether a post is restricted never loads
+ * the post's meta. Kept in a static, not the object cache: a persistent cache could go stale
+ * after a direct database change and leave restricted posts unlocked. Cleared whenever role
+ * meta is added, changed, or deleted. Rows with blank values are included, matching the
+ * hidden-set roots in members_get_hidden_protected_post_ids(); the full check ignores them.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  bool  $reset  Clear the list for the current site.
+ * @return array<int, true>
+ */
+function members_get_role_meta_post_ids( $reset = false ) {
+
+	global $wpdb;
+
+	static $ids = array();
+
+	$blog_id = get_current_blog_id();
+
+	if ( $reset ) {
+		unset( $ids[ $blog_id ] );
+		return array();
+	}
+
+	if ( ! isset( $ids[ $blog_id ] ) ) {
+
+		$found = $wpdb->get_col(
+			"SELECT DISTINCT post_id FROM {$wpdb->postmeta}
+			WHERE meta_key IN ( '_members_access_role', '_role' )"
+		);
+
+		/**
+		 * Filters the IDs of posts that carry content-permission role meta. Add IDs here if
+		 * your code supplies `_members_access_role` without storing it in the postmeta table.
+		 *
+		 * @since 3.3.6
+		 * @param int[]  $found  Post IDs.
+		 */
+		$found = (array) apply_filters( 'members_role_meta_post_ids', array_map( 'intval', $found ) );
+
+		$ids[ $blog_id ] = array_fill_keys( array_map( 'intval', $found ), true );
+	}
+
+	return $ids[ $blog_id ];
+}
+
+/**
+ * Clears the restricted-post list when role meta changes, so the lock sees new restrictions
+ * in the same request.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  int|int[]  $meta_ids  Meta ID(s).
+ * @param  int        $post_id   Post ID.
+ * @param  string     $meta_key  Meta key.
+ * @return void
+ */
+function members_reset_role_meta_post_ids( $meta_ids, $post_id, $meta_key ) {
+
+	if ( in_array( $meta_key, array( '_members_access_role', '_role' ), true ) ) {
+		members_get_role_meta_post_ids( true );
+	}
+}
+
+add_action( 'added_post_meta',   'members_reset_role_meta_post_ids', 10, 3 );
+add_action( 'updated_post_meta', 'members_reset_role_meta_post_ids', 10, 3 );
+add_action( 'deleted_post_meta', 'members_reset_role_meta_post_ids', 10, 3 );
 
 /**
  * Whether a post is hidden from the current user for REST reads.
