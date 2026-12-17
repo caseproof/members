@@ -529,8 +529,10 @@ function members_lock_restricted_post( $required, $post = null ) {
 		members_do_not_cache_page( 'content_permissions' );
 	}
 
-	// With no restriction on the post or its parents, only a `members_can_user_view_post` filter
+	// With no role meta on the post or its parents, only a `members_can_user_view_post` filter
 	// could block it. Skip the full check (which loads the post's meta) when none is hooked.
+	// Role meta supplied only through a `get_post_metadata` filter isn't seen here; see
+	// members_post_has_role_meta().
 	if ( ! $restricted && ! has_filter( 'members_can_user_view_post' ) ) {
 		return $required;
 	}
