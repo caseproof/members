@@ -505,7 +505,8 @@ function members_enable_content_permissions() {
  *
  * Core, themes, and builders call this for nearly every post they touch, so a post that has no
  * restriction on itself or any ancestor skips the full permission check (which loads the post's
- * meta) and only runs the `members_can_user_view_post` filters; see
+ * meta) and only runs the `members_check_parent_post_permission` and `members_can_user_view_post`
+ * filters, or nothing when no `members_can_user_view_post` filter is hooked; see
  * members_can_user_view_unrestricted_post().
  *
  * @access public
@@ -1320,10 +1321,10 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * Read straight from the postmeta table, so role meta that only exists through a
  * `get_post_metadata` filter isn't in it. Unless their IDs are added with the
  * `members_role_meta_post_ids` filter, such posts (and posts that inherit from them) are not
- * covered by members_lock_restricted_post(): users who can't view them can still comment on them,
- * `get_the_content()` used without `the_content` shows them, and pages showing them aren't
- * marked uncacheable. The `the_content`, excerpt, and comment text filters still run the full
- * check and hide them.
+ * covered by members_lock_restricted_post(): users who can't view them can still comment on them
+ * through `wp-comments-post.php` (REST comments still run the full check), `get_the_content()`
+ * used without `the_content` shows them, and pages showing them aren't marked uncacheable. The
+ * `the_content`, excerpt, and comment text filters still run the full check and hide them.
  *
  * Holds one entry per restricted post: about 5 MB per 100,000 restricted posts, on each request
  * that checks a post.
@@ -1357,8 +1358,9 @@ function members_get_role_meta_post_ids( $reset = false ) {
 		 * Filters the IDs of posts that carry content-permission role meta. Add IDs here if
 		 * your code supplies `_members_access_role` without storing it in the postmeta table,
 		 * so the lock and the no-cache marking cover them. This doesn't hide them from REST:
-		 * that also needs them in members_get_hidden_protected_post_ids(), which reads the
-		 * table on its own.
+		 * members_get_hidden_protected_post_ids() reads the table on its own and has no
+		 * filter. REST collections can add IDs with `members_rest_hidden_post_ids`; single
+		 * REST reads can't be extended.
 		 *
 		 * @since 3.3.6
 		 * @param int[]  $found  Post IDs.

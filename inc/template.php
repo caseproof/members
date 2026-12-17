@@ -94,7 +94,9 @@ function members_can_user_view_post( $user_id, $post_id = '', $walked = array() 
 	// Set the check for the parent post based on whether we have permissions for this post.
 	$check_parent = empty( $roles ) && $can_view;
 
-	// Set to `FALSE` to avoid hierarchical checking.
+	// Set to `FALSE` to avoid hierarchical checking. members_can_user_view_unrestricted_post()
+	// mirrors this parent walk and its filter calls for posts without role meta, so keep the
+	// two in step.
 	if ( apply_filters( 'members_check_parent_post_permission', $check_parent, $post_id, $user_id ) ) {
 
 		if ( $post instanceof \WP_Post ) {
