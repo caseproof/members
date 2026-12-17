@@ -4,9 +4,9 @@ Contributors: supercleanse, cartpauj
 Donate link: https://memberpress.com/plans/pricing/?utm_source=members_plugin&utm_medium=link&utm_campaign=readme&utm_content=donation_link
 Tags: permissions, memberships, roles, capabilities, ai
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 3.3.5
+Stable tag: 3.3.6
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -257,6 +257,10 @@ So, we just built something we actually enjoyed using.
 5. Select multiple roles per user (edit user screen)
 
 == Changelog ==
+
+= 3.3.6 =
+* Fixed: Content Permissions no longer runs out of memory on sites with many posts or a lot of post meta.
+* Fixed: Blank rows in a post's Content Permissions roles are now ignored.
 
 = 3.3.5 =
 * Security: Role import and export no longer change or include plugin settings for users who can't manage settings. Thanks to 8add9 for reporting this.
