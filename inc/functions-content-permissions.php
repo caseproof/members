@@ -537,7 +537,7 @@ function members_lock_restricted_post( $required, $post = null ) {
 		return $required;
 	}
 
-	if ( members_can_current_user_view_post( $post->ID ) || ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
+	if ( ! apply_filters( 'members_lock_restricted_posts', true, $post ) || members_can_current_user_view_post( $post->ID ) ) {
 		return $required;
 	}
 
