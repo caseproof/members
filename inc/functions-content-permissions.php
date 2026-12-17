@@ -504,10 +504,9 @@ function members_enable_content_permissions() {
  * Set the `members_lock_restricted_posts` filter to false to turn this off.
  *
  * Core, themes, and builders call this for nearly every post they touch, so a post that has no
- * restriction on itself or any ancestor is let through after a cheap lookup, without the full
- * permission check (which loads the post's meta). Restrictions that exist only in a
- * `members_can_user_view_post` filter are still enforced by the `the_content`, excerpt, and
- * comment filters, as before the lock existed.
+ * restriction on itself or any ancestor skips the full permission check (which loads the post's
+ * meta) and only runs the `members_can_user_view_post` filters; see
+ * members_can_user_view_unrestricted_post().
  *
  * @access public
  * @param  bool              $required  Whether core requires a password.
@@ -522,18 +521,28 @@ function members_lock_restricted_post( $required, $post = null ) {
 
 	$post = get_post( $post );
 
-	if ( ! $post instanceof \WP_Post || ! members_post_or_ancestor_has_role_meta( $post->ID ) ) {
+	if ( ! $post instanceof \WP_Post ) {
 		return $required;
 	}
+
+	$restricted = members_post_or_ancestor_has_role_meta( $post->ID );
 
 	// A restricted post looks different depending on who is looking, so the page must not be
 	// cached for everyone, whether this visitor sees the post or the message. Feeds show
 	// everyone the same thing.
-	if ( ! is_admin() && ! is_feed() ) {
+	if ( $restricted && ! is_admin() && ! is_feed() ) {
 		members_do_not_cache_page( 'content_permissions' );
 	}
 
-	if ( ! apply_filters( 'members_lock_restricted_posts', true, $post ) || members_can_current_user_view_post( $post->ID ) ) {
+	if ( ! apply_filters( 'members_lock_restricted_posts', true, $post ) ) {
+		return $required;
+	}
+
+	$can_view = $restricted
+		? members_can_current_user_view_post( $post->ID )
+		: members_can_user_view_unrestricted_post( get_current_user_id(), $post->ID );
+
+	if ( $can_view ) {
 		return $required;
 	}
 
@@ -555,6 +564,59 @@ function members_lock_restricted_post( $required, $post = null ) {
 	}
 
 	return true;
+}
+
+/**
+ * What members_can_user_view_post() returns for a post with no role meta on itself or any
+ * ancestor, without loading any meta.
+ *
+ * For such a post the full check finds no roles at any level, so its answer comes only from its
+ * filters: it walks up the parents while `members_check_parent_post_permission` allows, starts
+ * from true at the top, and runs `members_can_user_view_post` at each level on the way back down.
+ * This does the same, in the same order, so code that restricts posts through those filters is
+ * still honored.
+ *
+ * @since  3.3.6
+ * @access public
+ * @param  int  $user_id  User ID.
+ * @param  int  $post_id  Post ID. Must have no role meta on itself or any ancestor.
+ * @return bool
+ */
+function members_can_user_view_unrestricted_post( $user_id, $post_id ) {
+
+	if ( ! has_filter( 'members_can_user_view_post' ) ) {
+		return true;
+	}
+
+	$chain = array();
+	$id    = (int) $post_id;
+
+	while ( $id && ! isset( $chain[ $id ] ) ) {
+
+		$chain[ $id ] = true;
+
+		if ( ! apply_filters( 'members_check_parent_post_permission', true, $id, $user_id ) ) {
+			break;
+		}
+
+		$post = get_post( $id );
+
+		if ( ! $post instanceof \WP_Post ) {
+			break;
+		}
+
+		$id = (int) $post->post_parent;
+	}
+
+	$can_view = true;
+
+	foreach ( array_reverse( array_keys( $chain ) ) as $id ) {
+
+		/** This filter is documented in inc/template.php */
+		$can_view = apply_filters( 'members_can_user_view_post', $can_view, $user_id, $id );
+	}
+
+	return $can_view;
 }
 
 /**
@@ -1255,6 +1317,12 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * meta is added, changed, or deleted. Rows with blank values are included, matching the
  * hidden-set roots in members_get_hidden_protected_post_ids(); the full check ignores them.
  *
+ * Read straight from the postmeta table, so role meta that only exists through a
+ * `get_post_metadata` filter isn't in it. Such posts aren't locked by
+ * members_lock_restricted_post() or marked uncacheable unless their IDs are added with the
+ * `members_role_meta_post_ids` filter. The `the_content`, excerpt, and comment filters still run
+ * the full check and protect them either way.
+ *
  * @since  3.3.6
  * @access public
  * @param  bool  $reset  Clear the list for the current site.
@@ -1282,7 +1350,10 @@ function members_get_role_meta_post_ids( $reset = false ) {
 
 		/**
 		 * Filters the IDs of posts that carry content-permission role meta. Add IDs here if
-		 * your code supplies `_members_access_role` without storing it in the postmeta table.
+		 * your code supplies `_members_access_role` without storing it in the postmeta table,
+		 * so the lock and the no-cache marking cover them. This doesn't hide them from REST:
+		 * that also needs them in members_get_hidden_protected_post_ids(), which reads the
+		 * table on its own.
 		 *
 		 * @since 3.3.6
 		 * @param int[]  $found  Post IDs.

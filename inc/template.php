@@ -27,9 +27,10 @@ if (!defined('ABSPATH')) {
  * @access public
  * @param  int     $user_id
  * @param  int     $post_id
+ * @param  array   $walked   Internal: IDs of the posts already checked in this parent walk.
  * @return bool
  */
-function members_can_user_view_post( $user_id, $post_id = '' ) {
+function members_can_user_view_post( $user_id, $post_id = '', $walked = array() ) {
 
 	// If no post ID is given, assume we're in The Loop and get the current post's ID.
 	if ( ! $post_id ) {
@@ -93,11 +94,6 @@ function members_can_user_view_post( $user_id, $post_id = '' ) {
 	// Set the check for the parent post based on whether we have permissions for this post.
 	$check_parent = empty( $roles ) && $can_view;
 
-	// Posts whose parents are being checked further up this walk. A parent loop (A's parent is
-	// B, B's parent is A) would otherwise recurse until PHP runs out of memory. A loop normally
-	// gets here when no post in it has roles, so stopping keeps the answer already found.
-	static $walking = array();
-
 	// Set to `FALSE` to avoid hierarchical checking.
 	if ( apply_filters( 'members_check_parent_post_permission', $check_parent, $post_id, $user_id ) ) {
 
@@ -105,16 +101,14 @@ function members_can_user_view_post( $user_id, $post_id = '' ) {
 
 			$parent_id = (int) $post->post_parent;
 
+			// The posts already checked in this walk. A parent loop (A's parent is B, B's parent
+			// is A) would otherwise recurse until PHP runs out of memory. Passed down rather than
+			// kept in a static, so a filter that checks another post mid-walk starts fresh.
+			$walked[ (int) $post->ID ] = true;
+
 			// If the post has a parent, check if the user has permission to view it.
-			if ( 0 < $parent_id && ! isset( $walking[ $parent_id ] ) && $parent_id !== (int) $post->ID ) {
-
-				$walking[ (int) $post->ID ] = true;
-
-				try {
-					$can_view = members_can_user_view_post( $user_id, $parent_id );
-				} finally {
-					unset( $walking[ (int) $post->ID ] );
-				}
+			if ( 0 < $parent_id && ! isset( $walked[ $parent_id ] ) ) {
+				$can_view = members_can_user_view_post( $user_id, $parent_id, $walked );
 			}
 		}
 	}
