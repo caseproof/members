@@ -1318,10 +1318,15 @@ function members_post_or_ancestor_has_role_meta( $post_id ) {
  * hidden-set roots in members_get_hidden_protected_post_ids(); the full check ignores them.
  *
  * Read straight from the postmeta table, so role meta that only exists through a
- * `get_post_metadata` filter isn't in it. Such posts aren't locked by
- * members_lock_restricted_post() or marked uncacheable unless their IDs are added with the
- * `members_role_meta_post_ids` filter. The `the_content`, excerpt, and comment filters still run
- * the full check and protect them either way.
+ * `get_post_metadata` filter isn't in it. Unless their IDs are added with the
+ * `members_role_meta_post_ids` filter, such posts (and posts that inherit from them) are not
+ * covered by members_lock_restricted_post(): users who can't view them can still comment on them,
+ * `get_the_content()` used without `the_content` shows them, and pages showing them aren't
+ * marked uncacheable. The `the_content`, excerpt, and comment text filters still run the full
+ * check and hide them.
+ *
+ * Holds one entry per restricted post: about 5 MB per 100,000 restricted posts, on each request
+ * that checks a post.
  *
  * @since  3.3.6
  * @access public
