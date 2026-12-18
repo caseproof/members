@@ -37,6 +37,57 @@ function members_can_user_view_post( $user_id, $post_id = '', $walked = array() 
 		$post_id = get_the_ID();
 	}
 
+	// Mark the post as being checked, so code hooked into this check that calls
+	// `post_password_required()` for it gets WordPress's own answer instead of re-entering
+	// Members (see members_lock_restricted_post()).
+	members_post_view_check_depth( $post_id, 1 );
+
+	try {
+		return members_check_user_view_post( $user_id, $post_id, $walked );
+	} finally {
+		members_post_view_check_depth( $post_id, -1 );
+	}
+}
+
+/**
+ * How many Members permission checks for a post are running right now. Pass 1 or -1 to mark a
+ * check as started or finished. Kept per site, since post IDs repeat across a multisite network.
+ *
+ * @since  3.3.7
+ * @access public
+ * @param  int  $post_id  Post ID.
+ * @param  int  $change   1 when a check starts, -1 when it ends, 0 to just read.
+ * @return int
+ */
+function members_post_view_check_depth( $post_id, $change = 0 ) {
+
+	static $depth = array();
+
+	$key = get_current_blog_id() . ':' . (int) $post_id;
+
+	if ( $change ) {
+		$depth[ $key ] = ( isset( $depth[ $key ] ) ? $depth[ $key ] : 0 ) + $change;
+
+		if ( $depth[ $key ] <= 0 ) {
+			unset( $depth[ $key ] );
+		}
+	}
+
+	return isset( $depth[ $key ] ) ? $depth[ $key ] : 0;
+}
+
+/**
+ * The body of members_can_user_view_post(). Call that instead.
+ *
+ * @since  3.3.7
+ * @access private
+ * @param  int    $user_id
+ * @param  int    $post_id
+ * @param  array  $walked
+ * @return bool
+ */
+function members_check_user_view_post( $user_id, $post_id, $walked ) {
+
 	// Get post object.
 	$post = get_post( $post_id );
 
