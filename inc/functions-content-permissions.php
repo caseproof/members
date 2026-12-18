@@ -537,12 +537,10 @@ function members_lock_restricted_post( $required, $post = null ) {
 		return $required;
 	}
 
-	// Posts this lock is checking right now. Code hooked to `members_can_user_view_post` may call
-	// `post_password_required()` for the same post, which would run this check again, forever.
-	// That nested call gets WordPress's own answer; the outer call still decides.
-	static $checking = array();
-
-	if ( isset( $checking[ $post->ID ] ) ) {
+	// Code hooked into Members' permission check may call `post_password_required()` for the
+	// same post, which would run the check again, forever. While a check for this post is
+	// running, return WordPress's own answer; the outer check still decides.
+	if ( members_post_view_check_depth( $post->ID ) ) {
 		return $required;
 	}
 
@@ -550,13 +548,7 @@ function members_lock_restricted_post( $required, $post = null ) {
 		return $required;
 	}
 
-	$checking[ $post->ID ] = true;
-
-	try {
-		$can_view = members_can_current_user_view_post( $post->ID );
-	} finally {
-		unset( $checking[ $post->ID ] );
-	}
+	$can_view = members_can_current_user_view_post( $post->ID );
 
 	if ( $can_view ) {
 		return $required;
