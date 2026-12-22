@@ -32,7 +32,7 @@ const api = {
 const PASSWORD_PLACEHOLDER = 'YOUR-APPLICATION-PASSWORD';
 
 /**
- * AI (MCP) tab. Lets AI assistants (Claude, Cursor, Codex…) manage roles,
+ * AI (MCP) tab. Lets AI assistants (Claude, Grok Build, Codex…) manage roles,
  * capabilities and content restrictions through WordPress's MCP Adapter
  * plugin. Lists every Members ability with a switch per family, plus a
  * read-only mode that blocks anything that makes changes.
@@ -130,7 +130,7 @@ export function AiSettings() {
 			<Section
 				title={ __( 'Connection', 'members' ) }
 				description={ __(
-					'Let AI assistants like Claude, Cursor and Codex manage your roles, capabilities, users’ roles and content restrictions for you. They connect through the free official WordPress MCP Adapter plugin and can only do what you allow below.',
+					'Let AI assistants like Claude, Grok Build and Codex manage your roles, capabilities, users’ roles and content restrictions for you. They connect through the free official WordPress MCP Adapter plugin and can only do what you allow below.',
 					'members'
 				) }
 			>
@@ -482,7 +482,7 @@ function ConnectDetails( { data } ) {
 					{ ! detected && <>{ __( 'Otherwise:', 'members' ) } </> }
 					<ExternalLink href={ data.guide_url }>
 						{ __(
-							'Read the setup guide for Claude Desktop, Cursor and Claude Code',
+							'Read the setup guide for Claude Desktop, Grok Build and Claude Code',
 							'members'
 						) }
 					</ExternalLink>

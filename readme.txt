@@ -20,7 +20,7 @@ Members allows you to set permissions to restrict content on your site by provid
 
 ### New: manage roles and access with AI 🤖
 
-You can now ask an AI assistant to handle your roles, capabilities and content restrictions for you. Members works with **Claude Desktop**, **Claude Code**, **Cursor**, **VS Code**, **OpenAI Codex** and other apps that can run local MCP (Model Context Protocol) servers. Connect it once, then just ask:
+You can now ask an AI assistant to handle your roles, capabilities and content restrictions for you. Members works with **Claude Desktop**, **Claude Code**, **Grok Build**, **VS Code**, **OpenAI Codex** and other apps that can run local MCP (Model Context Protocol) servers. Connect it once, then just ask:
 
 * *"Why can't Jane see the Members Area page?"*
 * *"Create a Course Manager role that can edit pages but not publish them."*
@@ -66,7 +66,7 @@ To set it up, go to **Members → Settings → AI (MCP)**, install the MCP Adapt
 * **Private Site:** You can make your site and its feed completely private if you want. Works with custom login URLs from plugins like WP Ghost and WPS Hide Login.
 * **Administrator Rescue (Magic Link):** If you lose access to the WordPress admin (e.g. after editing roles), you can request a secure, time-limited link by email to restore your Administrator role and Members capabilities, with no support ticket or database access required.
 * **Reset Roles:** Put the five default WordPress roles back to their original capabilities in one click.
-* **AI Assistants (MCP):** Let Claude Desktop, Claude Code, Cursor, VS Code, OpenAI Codex or another MCP-compatible assistant look up and manage roles, users' roles, content restrictions, settings and add-ons. Read-only mode, on/off switches, "are you sure?" checks and an activity log keep you in control.
+* **AI Assistants (MCP):** Let Claude Desktop, Claude Code, Grok Build, VS Code, OpenAI Codex or another MCP-compatible assistant look up and manage roles, users' roles, content restrictions, settings and add-ons. Read-only mode, on/off switches, "are you sure?" checks and an activity log keep you in control.
 * **Plugin Integration:** Members is highly recommended by other WordPress developers. Many existing plugins integrate their custom roles and capabilities directly into it.
 
 #### Seamless MemberPress Integration
@@ -218,7 +218,7 @@ When changes are allowed, risky ones (taking capabilities away from people, dele
 
 ### Which AI assistants work with Members?
 
-Any app that can run local MCP (Model Context Protocol) servers, including Claude Desktop, Claude Code, Cursor, VS Code and OpenAI Codex. They connect through the free official WordPress MCP Adapter plugin, which needs WordPress 6.9 or newer. Apps that only connect to remote servers with OAuth sign-in, like ChatGPT and Claude on the web, don't work yet.
+Any app that can run local MCP (Model Context Protocol) servers, including Claude Desktop, Claude Code, Grok Build, VS Code and OpenAI Codex. They connect through the free official WordPress MCP Adapter plugin, which needs WordPress 6.9 or newer. Apps that only connect to remote servers with OAuth sign-in, like ChatGPT and Claude on the web, don't work yet.
 
 ### How do I use Administrator Rescue (Magic Link) if I'm locked out?
 

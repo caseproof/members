@@ -13,7 +13,7 @@ If you've ever written `add_cap()` calls by hand or wished the role editor was l
 - **Shortcodes and widgets.** Gate content inline or in sidebars.
 - **Private site mode.** Make the site, its feed, and its REST API visible to logged-in users only.
 - **Admin rescue link.** Locked out after editing roles? Email yourself a time-limited link to restore admin access. No SSH or database access required.
-- **AI assistants (MCP).** Let Claude Desktop, Claude Code, Cursor, VS Code, OpenAI Codex and other MCP apps manage roles, users' roles and content restrictions through the official WordPress MCP Adapter plugin (WP 6.9+). Read-only by default, with "are you sure?" checks, a self-lockout guard and an activity log. Code lives in `inc/abilities/`.
+- **AI assistants (MCP).** Let Claude Desktop, Claude Code, Grok Build, VS Code, OpenAI Codex and other MCP apps manage roles, users' roles and content restrictions through the official WordPress MCP Adapter plugin (WP 6.9+). Read-only by default, with "are you sure?" checks, a self-lockout guard and an activity log. Code lives in `inc/abilities/`.
 - **Bundled integrations.** ACF, EDD, GiveWP, Meta Box, WooCommerce, Block Permissions, Privacy Caps, and more — previously separate add-ons, now included.
 
 ## Installation
