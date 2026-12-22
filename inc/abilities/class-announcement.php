@@ -57,7 +57,7 @@ final class Announcement {
 				<?php
 				printf(
 					/* translators: %1$s: open link, %2$s: close link. */
-					esc_html__( 'New: AI assistants like Claude, Cursor and Codex can now manage your roles, capabilities and content restrictions. %1$sSet up AI (MCP)%2$s', 'members' ),
+					esc_html__( 'New: AI assistants like Claude, Grok Build and Codex can now manage your roles, capabilities and content restrictions. %1$sSet up AI (MCP)%2$s', 'members' ),
 					'<a href="' . esc_url( $url ) . '">',
 					'</a>'
 				);
