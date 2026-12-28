@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "02f683067b772d09de5a373fdedbd5d7",
+    "content-hash": "2ae81768bcd17cb64747c06bf35e52da",
     "packages": [
         {
             "name": "caseproof/growth-tools",
@@ -3615,7 +3615,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.0"
+        "php": ">=8.1"
     },
     "platform-dev": [],
     "plugin-api-version": "2.3.0"
