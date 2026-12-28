@@ -29,6 +29,14 @@ body:
     validations:
       required: true
 
+  - type: input
+    id: monitor-id
+    attributes:
+      label: Monitor ID
+      description: Monitoring system ID for the affected check. Filled by the intake worker when available. Leave blank when filing by hand.
+    validations:
+      required: false
+
   - type: textarea
     id: timeline
     attributes:
