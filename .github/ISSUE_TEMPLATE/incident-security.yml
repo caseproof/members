@@ -21,6 +21,19 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: critical = 7 calendar day SLA, high = 30 calendar day SLA. medium and low have no SLA window.
+      options:
+        - critical
+        - high
+        - medium
+        - low
+    validations:
+      required: true
+
   - type: textarea
     id: detection
     attributes:
@@ -28,6 +41,14 @@ body:
       description: How and when the incident was detected (monitor, alert, external report, etc.)
     validations:
       required: true
+
+  - type: input
+    id: monitor-id
+    attributes:
+      label: Monitor ID
+      description: Monitoring system ID for the affected check. Filled by the intake worker when available. Leave blank when filing by hand.
+    validations:
+      required: false
 
   - type: textarea
     id: timeline
