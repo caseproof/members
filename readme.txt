@@ -6,7 +6,7 @@ Tags: permissions, memberships, roles, capabilities, ai
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 3.3.7
+Stable tag: 3.3.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -257,6 +257,10 @@ So, we just built something we actually enjoyed using.
 5. Select multiple roles per user (edit user screen)
 
 == Changelog ==
+
+= 3.3.8 =
+* Changed: Members now requires PHP 8.1 or newer.
+* Changed: Updated the list of supported AI assistants.
 
 = 3.3.7 =
 * Fixed: Content Permissions could get stuck in a loop when a view filter calls post_password_required().
