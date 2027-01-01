@@ -21,6 +21,19 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: critical = 7 calendar day SLA, high = 30 calendar day SLA. medium and low have no SLA window.
+      options:
+        - critical
+        - high
+        - medium
+        - low
+    validations:
+      required: true
+
   - type: textarea
     id: detection
     attributes:
