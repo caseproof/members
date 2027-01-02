@@ -53,6 +53,9 @@ add_action( 'template_redirect', 'members_private_site_block_wc_ajax', -1 );
 # It answers the same requests through `admin-ajax.php`, which never reaches `template_redirect`.
 add_action( 'admin_init', 'members_private_site_block_wc_ajax', -1 );
 
+# BuddyPress loads activity, members, and groups through `admin-ajax.php` as well.
+add_action( 'admin_init', 'members_private_site_block_bp_ajax', -1 );
+
 # Visitors who can't see a private site can't comment on it either.
 add_action( 'pre_comment_on_post', 'members_private_site_block_comment' );
 
@@ -598,7 +601,7 @@ function members_private_rest_api( $result ) {
  */
 function members_get_private_site_rest_namespaces() {
 
-	return (array) apply_filters( 'members_private_site_rest_namespaces', array( 'wp/v2', 'oembed/1.0', 'wp-block-editor/v1', 'wc/store', 'buddypress/v1' ) );
+	return (array) apply_filters( 'members_private_site_rest_namespaces', array( 'wp/v2', 'oembed/1.0', 'wp-block-editor/v1', 'wc/store', 'wc/ucp', 'buddypress/v1' ) );
 }
 
 /**
@@ -704,6 +707,47 @@ function members_private_site_block_wc_ajax() {
 	if ( ! apply_filters( 'members_private_site_block_wc_ajax', true ) ) {
 		return;
 	}
+
+	members_private_site_refuse_request();
+}
+
+/**
+ * Stops visitors who can't see a private site from making BuddyPress AJAX requests. Covers every
+ * action BuddyPress registers as its own, which it does since version 12.0.
+ *
+ * @access public
+ * @return void
+ */
+function members_private_site_block_bp_ajax() {
+
+	if ( ! wp_doing_ajax() || ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
+		return;
+	}
+
+	// Sites that keep their community public with `members_is_private_page` can let these through.
+	if ( ! apply_filters( 'members_private_site_block_bp_ajax', true ) ) {
+		return;
+	}
+
+	// WordPress uses the heartbeat too, to notice expired logins, so only take BuddyPress's
+	// activity out of it.
+	remove_filter( 'heartbeat_received', 'bp_activity_heartbeat_last_recorded' );
+	remove_filter( 'heartbeat_nopriv_received', 'bp_activity_heartbeat_last_recorded' );
+
+	$action = $_REQUEST['action'] ?? '';
+
+	if ( 'heartbeat' !== $action && function_exists( 'bp_ajax_action_is_registered' ) && bp_ajax_action_is_registered( $action ) ) {
+		members_private_site_refuse_request();
+	}
+}
+
+/**
+ * Ends a request from a visitor who can't see a private site.
+ *
+ * @access public
+ * @return void
+ */
+function members_private_site_refuse_request() {
 
 	// Logged in to the network but not a member of this site: same answer as the front end.
 	// Sending them to the login page would clear their login.
