@@ -359,7 +359,7 @@ class Role_List_Table extends \WP_List_Table {
 					$actions['edit'] = sprintf( '<a href="%s">%s</a>', esc_url( members_get_edit_role_url( $role ) ), esc_html__( 'Edit', 'members' ) );
 
 				// If the current user can delete the role, add a delete link.
-				if ( ( is_multisite() && is_super_admin() && $role !== $this->default_role ) || ( current_user_can( 'delete_roles' ) && $role !== $this->default_role && ! current_user_can( $role ) ) )
+				if ( members_current_user_can_delete_role( $role ) )
 					$actions['delete'] = sprintf( '<a class="members-delete-role-link" href="%s">%s</a>', esc_url( members_get_delete_role_url( $role ) ), esc_html__( 'Delete', 'members' ) );
 
 			// If the role cannot be edited.

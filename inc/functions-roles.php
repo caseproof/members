@@ -630,7 +630,7 @@ function members_untrack_created_role( $role ) {
 }
 
 /**
- * Whether the current user can delete a particular role. Matches what the Roles screen offers:
+ * Whether the current user can delete a particular role. Used by every Delete link and request:
  * never the default role or a role the user can't edit, nor one of the user's own roles, unless
  * they're a network admin.
  *
@@ -640,11 +640,15 @@ function members_untrack_created_role( $role ) {
  */
 function members_current_user_can_delete_role( $role ) {
 
+	// PHP turns an all-digit role name into an integer, so compare role names as strings.
+	$role      = (string) $role;
+	$own_roles = array_map( 'strval', (array) wp_get_current_user()->roles );
+
 	if ( ! current_user_can( 'delete_roles' ) || ! members_role_exists( $role ) || $role === get_option( 'default_role' ) || ! members_is_role_editable( $role ) ) {
 		return false;
 	}
 
-	return ( is_multisite() && is_super_admin() ) || ! in_array( $role, (array) wp_get_current_user()->roles, true );
+	return ( is_multisite() && is_super_admin() ) || ! in_array( $role, $own_roles, true );
 }
 
 /**
