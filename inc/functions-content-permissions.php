@@ -454,6 +454,12 @@ function members_enable_content_permissions() {
 		add_filter( 'rest_pre_insert_comment', 'members_restrict_rest_comment', 10, 2 );
 		add_filter( 'woocommerce_add_to_cart_validation', 'members_restrict_add_to_cart', 10, 2 );
 
+		// WooCommerce's REST routes, where the lock is skipped.
+		add_filter( 'woocommerce_product_get_description', 'members_restrict_rest_product_description', 95, 2 );
+		add_filter( 'woocommerce_product_get_short_description', 'members_restrict_rest_product_description', 95, 2 );
+		add_filter( 'woocommerce_product_variation_get_description', 'members_restrict_rest_product_description', 95, 2 );
+		add_action( 'pre_get_comments', 'members_restrict_rest_product_reviews' );
+
 		// Use WP formatting filters on the post error message. Everywhere the lock applies,
 		// since it can show the message in admin-ajax too.
 		add_filter( 'members_post_error_message', array( $wp_embed, 'run_shortcode' ),   5 );
@@ -612,6 +618,53 @@ function members_restrict_add_to_cart( $valid, $product_id ) {
 	}
 
 	return $valid;
+}
+
+/**
+ * Empties a WooCommerce product's description in REST responses for users who can't view the
+ * product. WooCommerce's Store API has its own public routes, which the core REST checks above
+ * don't cover. The name and price stay, as they do on shop pages.
+ *
+ * @access public
+ * @param  string      $description  Product description or short description.
+ * @param  WC_Product  $product      The product or variation.
+ * @return string
+ */
+function members_restrict_rest_product_description( $description, $product ) {
+
+	if ( ! $description || ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
+		return $description;
+	}
+
+	// A variation has no roles of its own, so this checks its product's.
+	$product_id = $product->get_id();
+
+	if ( members_can_current_user_view_post( $product_id ) || ! apply_filters( 'members_lock_restricted_posts', true, get_post( $product_id ) ) ) {
+		return $description;
+	}
+
+	return '';
+}
+
+/**
+ * Leaves reviews of products the current user can't view out of WooCommerce's REST routes.
+ * Follows the `hide_posts_rest_api` setting, like other comments in the REST API.
+ *
+ * @access public
+ * @param  WP_Comment_Query  $query  The comment query.
+ * @return void
+ */
+function members_restrict_rest_product_reviews( $query ) {
+
+	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || 'review' !== $query->query_vars['type'] || ! members_is_hidden_protected_posts_enabled() ) {
+		return;
+	}
+
+	$hidden = members_get_hidden_protected_post_ids( array( 'product' ) );
+
+	if ( $hidden ) {
+		$query->query_vars['post__not_in'] = array_merge( wp_parse_id_list( $query->query_vars['post__not_in'] ), $hidden );
+	}
 }
 
 /**
