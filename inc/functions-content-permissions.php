@@ -636,8 +636,8 @@ function members_restrict_rest_product_description( $description, $product ) {
 		return $description;
 	}
 
-	// Content Permissions are set on the product, not on its variations.
-	$product_id = $product->get_parent_id() ? $product->get_parent_id() : $product->get_id();
+	// A variation has no roles of its own, so this checks its product's.
+	$product_id = $product->get_id();
 
 	if ( members_can_current_user_view_post( $product_id ) || ! apply_filters( 'members_lock_restricted_posts', true, get_post( $product_id ) ) ) {
 		return $description;
@@ -648,6 +648,7 @@ function members_restrict_rest_product_description( $description, $product ) {
 
 /**
  * Leaves reviews of products the current user can't view out of WooCommerce's REST routes.
+ * Follows the `hide_posts_rest_api` setting, like other comments in the REST API.
  *
  * @access public
  * @param  WP_Comment_Query  $query  The comment query.
@@ -655,7 +656,7 @@ function members_restrict_rest_product_description( $description, $product ) {
  */
 function members_restrict_rest_product_reviews( $query ) {
 
-	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || 'review' !== $query->query_vars['type'] ) {
+	if ( ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || 'review' !== $query->query_vars['type'] || ! members_is_hidden_protected_posts_enabled() ) {
 		return;
 	}
 
