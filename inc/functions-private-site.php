@@ -688,18 +688,22 @@ function members_private_site_rest_pre_dispatch( $result, $server, $request ) {
 /**
  * Stops visitors who can't see a private site from making WooCommerce AJAX requests, through
  * `admin-ajax.php` or through `?wc-ajax=` on any page, including exempt ones such as the login
- * page. Logged-out visitors are sent to the login page; logged-in multisite users who aren't
- * members of the site get the "no access" page.
+ * page. Also covers checkout links and back-in-stock signups, which WooCommerce answers on any
+ * page with the product's name. Logged-out visitors are sent to the login page; logged-in
+ * multisite users who aren't members of the site get the "no access" page.
  *
  * @access public
  * @return void
  */
 function members_private_site_block_wc_ajax() {
 
-	$action     = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
-	$is_wc_ajax = isset( $_GET['wc-ajax'] ) || ( wp_doing_ajax() && str_starts_with( $action, 'woocommerce_' ) );
+	$action        = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
+	$is_wc_request = isset( $_GET['wc-ajax'] )
+		|| ( wp_doing_ajax() && str_starts_with( $action, 'woocommerce_' ) )
+		|| get_query_var( 'checkout-link' )
+		|| isset( $_POST['wc_bis_register'] );
 
-	if ( ! $is_wc_ajax || ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
+	if ( ! $is_wc_request || ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
 		return;
 	}
 
