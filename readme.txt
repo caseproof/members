@@ -6,7 +6,7 @@ Tags: permissions, memberships, roles, capabilities, ai
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 3.3.8
+Stable tag: 3.3.9
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -257,6 +257,14 @@ So, we just built something we actually enjoyed using.
 5. Select multiple roles per user (edit user screen)
 
 == Changelog ==
+
+= 3.3.9 =
+* Security: Private Site mode now covers more WooCommerce and BuddyPress requests from logged-out visitors. Thanks to kta1kri for reporting this.
+* Security: Descriptions and reviews of restricted WooCommerce products no longer show in WooCommerce's REST API.
+* Security: Text inside blocks hidden with Block Permissions no longer shows in automatic excerpts.
+* Security: Users can now only delete roles they're allowed to edit, and can't delete their own role.
+* Changed: On private sites that keep some pages public, BuddyPress list filters and "load more" are now blocked for logged-out visitors. To allow them, use the `members_private_site_block_bp_ajax` filter (return false). The existing `members_private_site_block_wc_ajax` filter now also covers back-in-stock signups and guest order reviews.
+* Removed: The in-plugin notifications inbox, which was causing recurring 404 errors in WP-Cron.
 
 = 3.3.8 =
 * Changed: Members now requires PHP 8.1 or newer.
