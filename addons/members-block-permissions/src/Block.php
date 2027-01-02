@@ -32,6 +32,7 @@ class Block {
 	 */
 	public function boot() {
 		add_filter( 'render_block', [ $this, 'renderBlock' ], PHP_INT_MAX, 2 );
+		add_filter( 'content_pagination', [ $this, 'removeHiddenBlocksFromExcerpt' ] );
 	}
 
 	/**
@@ -46,19 +47,78 @@ class Block {
 	 */
 	public function renderBlock( $content, $block ) {
 
+		return $this->isHidden( $block ) ? $this->get_block_replacement_content( $block ) : $content;
+	}
+
+	/**
+	 * Removes hidden blocks from the content that an automatic excerpt is built from. Core doesn't
+	 * render wrapper blocks (Group, Columns) for an excerpt, only the blocks inside them, so
+	 * `renderBlock()` never sees the permissions set on the wrapper.
+	 *
+	 * @since  3.3.9
+	 * @access public
+	 * @param  string[]  $pages  The post content, split into pages.
+	 * @return string[]
+	 */
+	public function removeHiddenBlocksFromExcerpt( $pages ) {
+
+		if ( is_admin() || ! doing_filter( 'get_the_excerpt' ) ) {
+			return $pages;
+		}
+
+		foreach ( $pages as $i => $page ) {
+			if ( str_contains( $page, '"blockPermissionsCondition"' ) ) {
+				$pages[ $i ] = serialize_blocks( $this->removeHiddenBlocks( parse_blocks( $page ) ) );
+			}
+		}
+
+		return $pages;
+	}
+
+	/**
+	 * Empties the blocks that the user doesn't have permission to view, at any depth.
+	 *
+	 * @since  3.3.9
+	 * @access protected
+	 * @param  array[]  $blocks  Parsed blocks.
+	 * @return array[]
+	 */
+	protected function removeHiddenBlocks( $blocks ) {
+
+		foreach ( $blocks as $i => $block ) {
+			if ( $this->isHidden( $block ) ) {
+				$blocks[ $i ] = [ 'blockName' => null, 'attrs' => [], 'innerBlocks' => [], 'innerHTML' => '', 'innerContent' => [] ];
+			} else {
+				$blocks[ $i ]['innerBlocks'] = $this->removeHiddenBlocks( $block['innerBlocks'] );
+			}
+		}
+
+		return $blocks;
+	}
+
+	/**
+	 * Checks whether the block is hidden from the current user.
+	 *
+	 * @since  3.3.9
+	 * @access protected
+	 * @param  array  $block  The block data.
+	 * @return bool
+	 */
+	protected function isHidden( $block ) {
+
 		// Bail if we're in the admin or there are no block attributes.
 		if ( is_admin() || ! isset( $block['attrs'] ) ) {
-			return $content;
+			return false;
 		}
 
 		// Bail if there isn't a condition set.
 		if ( ! isset( $block['attrs']['blockPermissionsCondition'] ) || ! $block['attrs']['blockPermissionsCondition'] ) {
-			return $content;
+			return false;
 		}
 
 		// Bail if there isn't a type set.
 		if ( ! isset( $block['attrs']['blockPermissionsType'] ) || ! $block['attrs']['blockPermissionsType'] ) {
-			return $content;
+			return false;
 		}
 
 		// Gets the permissions type.
@@ -82,12 +142,7 @@ class Block {
 			$maybe_render = $this->checkCap( $block );
 		}
 
-		// If the block should not be rendered.
-		if ( ! $maybe_render ) {
-			$content = $this->get_block_replacement_content( $block );
-		}
-
-		return $content;
+		return ! $maybe_render;
 	}
 
 	protected function get_block_replacement_content( $block ) {
