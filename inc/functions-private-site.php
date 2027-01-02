@@ -50,6 +50,9 @@ add_filter( 'rest_pre_dispatch', 'members_private_site_rest_pre_dispatch', PHP_I
 # the Private Site redirect, so check those first whatever order the plugins load in.
 add_action( 'template_redirect', 'members_private_site_block_wc_ajax', -1 );
 
+# It answers the same requests through `admin-ajax.php`, which never reaches `template_redirect`.
+add_action( 'admin_init', 'members_private_site_block_wc_ajax', -1 );
+
 # Visitors who can't see a private site can't comment on it either.
 add_action( 'pre_comment_on_post', 'members_private_site_block_comment' );
 
@@ -680,16 +683,20 @@ function members_private_site_rest_pre_dispatch( $result, $server, $request ) {
 }
 
 /**
- * Stops visitors who can't see a private site from making WooCommerce `?wc-ajax=` requests, on
- * any page, including exempt ones such as the login page. Logged-out visitors are sent to the
- * login page; logged-in multisite users who aren't members of the site get the "no access" page.
+ * Stops visitors who can't see a private site from making WooCommerce AJAX requests, through
+ * `admin-ajax.php` or through `?wc-ajax=` on any page, including exempt ones such as the login
+ * page. Logged-out visitors are sent to the login page; logged-in multisite users who aren't
+ * members of the site get the "no access" page.
  *
  * @access public
  * @return void
  */
 function members_private_site_block_wc_ajax() {
 
-	if ( ! isset( $_GET['wc-ajax'] ) || ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
+	$action     = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
+	$is_wc_ajax = isset( $_GET['wc-ajax'] ) || ( wp_doing_ajax() && str_starts_with( $action, 'woocommerce_' ) );
+
+	if ( ! $is_wc_ajax || ! members_is_private_blog() || members_user_can_see_private_site( get_current_user_id() ) ) {
 		return;
 	}
 
