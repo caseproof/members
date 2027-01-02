@@ -128,66 +128,6 @@
 	display: block;
 }
 
-/* Notifications inbox button — hosted in the admin header on every Members page. */
-#wpcontent #members-admin-header #membersAdminHeaderNotifications {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	padding: 0;
-	margin: 0 0 0 18px;
-	background: rgba(255, 255, 255, 0.06);
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	border-radius: 8px;
-	color: #fff;
-	cursor: pointer;
-	box-shadow: none;
-	transition: background 0.15s ease, border-color 0.15s ease;
-	line-height: 1;
-	vertical-align: middle;
-	min-height: 0;
-	text-decoration: none;
-}
-
-#wpcontent #members-admin-header #membersAdminHeaderNotifications:hover,
-#wpcontent #members-admin-header #membersAdminHeaderNotifications:focus {
-	background: rgba(255, 255, 255, 0.12);
-	border-color: rgba(255, 255, 255, 0.24);
-	color: #fff;
-	box-shadow: none;
-	outline: none;
-}
-
-#wpcontent #members-admin-header #membersAdminHeaderNotifications svg {
-	width: 16px;
-	height: auto;
-	display: block;
-}
-
-#wpcontent #members-admin-header #membersAdminHeaderNotifications svg path {
-	fill: #e2e8f0;
-}
-
-#wpcontent #members-admin-header #membersAdminHeaderNotifications .members-notifications-count {
-	position: absolute;
-	top: -4px;
-	right: -4px;
-	min-width: 16px;
-	height: 16px;
-	padding: 0 4px;
-	border-radius: 999px;
-	background: #F59431;
-	color: #0b1220;
-	font-size: 10px;
-	font-weight: 700;
-	line-height: 16px;
-	text-align: center;
-	border: 1.5px solid #0b1220;
-	box-sizing: content-box;
-}
-
 .members-upgrade-header #close-members-upgrade-header {
 	position: absolute;
 	right: 20px;
