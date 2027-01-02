@@ -713,7 +713,8 @@ function members_private_site_block_wc_ajax() {
 
 /**
  * Stops visitors who can't see a private site from making BuddyPress AJAX requests. Covers every
- * action BuddyPress registers as its own, which it does since version 12.0.
+ * action BuddyPress registers as its own, which it does since version 12.0, and the two for
+ * logged-in users that show community content but that it leaves out of that list.
  *
  * @access public
  * @return void
@@ -735,8 +736,10 @@ function members_private_site_block_bp_ajax() {
 	remove_filter( 'heartbeat_nopriv_received', 'bp_activity_heartbeat_last_recorded' );
 
 	$action = $_REQUEST['action'] ?? '';
+	$is_bp  = in_array( $action, array( 'bp_get_suggestions', 'notifications_filter' ), true )
+		|| ( function_exists( 'bp_ajax_action_is_registered' ) && bp_ajax_action_is_registered( $action ) );
 
-	if ( 'heartbeat' !== $action && function_exists( 'bp_ajax_action_is_registered' ) && bp_ajax_action_is_registered( $action ) ) {
+	if ( $is_bp && 'heartbeat' !== $action ) {
 		members_private_site_refuse_request();
 	}
 }
