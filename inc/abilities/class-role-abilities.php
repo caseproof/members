@@ -486,6 +486,10 @@ final class Role_Abilities {
 			return new \WP_Error( 'members_default_role', __( 'This is the site\'s default role for new users, so it can\'t be deleted. Change the default role in Settings > General first.', 'members' ) );
 		}
 
+		if ( ! members_current_user_can_delete_role( $role ) ) {
+			return new \WP_Error( 'members_own_role', __( 'You can\'t delete a role you have yourself.', 'members' ) );
+		}
+
 		$lockout = Lockout::check( array( 'deleted_roles' => array( $role ) ) );
 		if ( $lockout ) {
 			return $lockout;

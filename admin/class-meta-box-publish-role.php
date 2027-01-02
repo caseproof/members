@@ -130,7 +130,7 @@ final class Meta_Box_Publish_Role {
 
 				<div id="delete-action">
 
-					<?php if ( $is_editable && $role ) : ?>
+					<?php if ( $role && members_current_user_can_delete_role( $role->name ) ) : ?>
 						<a class="submitdelete deletion members-delete-role-link" href="<?php echo esc_url( members_get_delete_role_url( $role->name ) ); ?>"><?php echo esc_html_x( 'Delete', 'delete role', 'members' ); ?></a>
 					<?php endif; ?>
 				</div>
