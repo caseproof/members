@@ -128,17 +128,23 @@ final class Roles {
 				// Verify the nonce. Nonce created via `WP_List_Table::display_tablenav()`.
 				check_admin_referer( 'bulk-roles' );
 
+				$deleted = false;
+
 				// Loop through each of the selected roles.
 				foreach ( $_POST['roles'] as $role ) {
 
 					$role = members_sanitize_role( $role );
 
-					if ( members_role_exists( $role ) )
+					if ( members_current_user_can_delete_role( $role ) ) {
 						members_delete_role( $role );
+						$deleted = true;
+					}
 				}
 
 				// Add roles deleted message.
-				add_settings_error( 'members_roles', 'roles_deleted', esc_html__( 'Selected roles deleted.', 'members' ), 'updated' );
+				if ( $deleted ) {
+					add_settings_error( 'members_roles', 'roles_deleted', esc_html__( 'Selected roles deleted.', 'members' ), 'updated' );
+				}
 			}
 
 		// Delete single role handler.
@@ -153,8 +159,8 @@ final class Roles {
 				// Get the role we want to delete.
 				$role = members_sanitize_role( $_GET['role'] );
 
-				// Check that we have a role before attempting to delete it.
-				if ( members_role_exists( $role ) ) {
+				// Check that the user can delete this role before attempting to delete it.
+				if ( members_current_user_can_delete_role( $role ) ) {
 
 					// Add role deleted message.
 					add_settings_error( 'members_roles', 'role_deleted', sprintf( esc_html__( '%s role deleted.', 'members' ), members_get_role( $role )->get( 'label' ) ), 'updated' );

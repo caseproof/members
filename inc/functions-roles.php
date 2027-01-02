@@ -630,6 +630,24 @@ function members_untrack_created_role( $role ) {
 }
 
 /**
+ * Whether the current user can delete a particular role. Matches what the Roles screen offers:
+ * never the default role or a role the user can't edit, nor one of the user's own roles, unless
+ * they're a network admin.
+ *
+ * @access public
+ * @param  string  $role
+ * @return bool
+ */
+function members_current_user_can_delete_role( $role ) {
+
+	if ( ! current_user_can( 'delete_roles' ) || ! members_role_exists( $role ) || $role === get_option( 'default_role' ) || ! members_is_role_editable( $role ) ) {
+		return false;
+	}
+
+	return ( is_multisite() && is_super_admin() ) || ! in_array( $role, (array) wp_get_current_user()->roles, true );
+}
+
+/**
  * Function for safely deleting a role and transferring the deleted role's users to the default
  * role.  Note that this function can be extremely intensive.  Whenever a role is deleted, it's
  * best for the site admin to assign the user's of the role to a different role beforehand.
