@@ -225,9 +225,6 @@ final class Members_Plugin {
 		// Administrator Rescue (Magic Link) – must load outside is_admin() for wp-login.php.
 		require_once( $this->dir . 'inc/class-rescue-magic-link.php' );
 
-		// Notifications (cannot be included inside is_admin() check or cron won't work)
-		require_once( $this->dir . 'admin/class-notifications.php' );
-
 		// The block editor panel saves through a REST route, which runs outside is_admin(), so load on every request.
 		require_once( $this->dir . 'admin/class-content-permissions-editor.php' );
 
@@ -361,9 +358,6 @@ final class Members_Plugin {
 		$flag = get_transient( 'members_30days_flag' );
 		if ( empty( $flag ) ) {
 			set_transient( 'members_30days_flag', true, 30 * DAY_IN_SECONDS );
-		}
-		if ( empty( get_option( 'members_activated' ) ) ) {
-			update_option( 'members_activated', time() );
 		}
 	}
 

@@ -62,7 +62,7 @@ Everything is built and run from the plugin root. No add-on has its own build, `
 |---|---|
 | `members.php` | Plugin bootstrap: loads files, add-ons, activation and Reset Roles. |
 | `inc/` | Core functions and classes (roles, caps, content permissions, private site…). Loaded on every request. |
-| `admin/` | Admin screens, settings views (`admin/views/`) and the add-on list (`admin/config/addons.php`). Mostly loaded in wp-admin only; notifications and the block-editor Content Permissions meta load everywhere (see `includes()`). |
+| `admin/` | Admin screens, settings views (`admin/views/`) and the add-on list (`admin/config/addons.php`). Mostly loaded in wp-admin only; the block-editor Content Permissions meta loads everywhere (see `includes()`). |
 | `addons/<slug>/` | Bundled add-ons (PHP only). See [Add-ons](#add-ons). |
 | `templates/` | PHP view partials. |
 | `css/*.css`, `js/*.js` | Hand-written admin CSS/JS. Built to `*.min.css` / `*.min.js` next to them. |
